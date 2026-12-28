@@ -16,6 +16,8 @@
 - UI: menu **Backup & Restore** (`SCR-BACKUP-01`) → tombol **Jalankan Backup**.
 - Status: `GET /api/v1/backup/status` (backup terakhir, drill terakhir, status komponen); riwayat: `GET /api/v1/backup/runs`.
 - Setiap aksi tercatat di audit (`action=backup`, `entity=backup_run`) — FR-100 AC-1; INV-27.
+- Replay `Idempotency-Key` hanya untuk scope pemanggil yang sama; scope/kind berbeda → `409 IDEMPOTENCY_CONFLICT`.
+- Root backup dibuat dengan permission ketat (`0700`; arsip `0600` bila OS mendukung) dan arsip mentah tidak dienkripsi sampai OQ1 diputuskan (OD-20 untuk retensi/pembersihan).
 
 ### Penjadwalan (placeholder)
 
@@ -44,7 +46,7 @@
 
 - API: `POST /api/v1/backup/restore-drill` (`Idempotency-Key` wajib) — atau tombol **Jalankan Restore Drill** di UI.
 - Prasyarat: ada backup `VERIFIED` + `ENCRYPTED` (saat ini belum ada karena OQ1) → drill berstatus `FAILED` dengan pesan ter-redaksi.
-- Drill mengekstrak arsip ke direktori **sementara terisolasi**, memvalidasi path aman (`filter="data"`), manifest, dump database, checksum dokumen, lalu menghapus direktori temp. **Tidak** menyentuh database/dokumen live.
+- Drill mengekstrak arsip ke direktori **sementara terisolasi**, memvalidasi path aman (`filter="data"`), manifest, checksum dump database, checksum dokumen, lalu memvalidasi database hasil ekstrak secara nyata: SQLite → `PRAGMA integrity_check` (mode read-only); PostgreSQL → `pg_restore --list` terhadap dump. Direktori temp dihapus setelah drill. **Tidak** menyentuh database/dokumen live.
 - Hasil drill (`duration_ms` aktual, `result_summary`: database_restored, documents_restored, integrity) disimpan di `backup_run` (`kind=RESTORE_DRILL`) + audit `restore_drill`.
 
 ## 6. Restore in-place (operator — bukan API; OQ8)

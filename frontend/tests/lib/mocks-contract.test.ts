@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { demoMe, demoRoles, handlers } from "@/lib/mocks/handlers";
+import {
+  demoBackupRun,
+  demoHealth,
+  demoMe,
+  demoRoles,
+  handlers,
+} from "@/lib/mocks/handlers";
 
 describe("MSW handlers follow the draft API contract", () => {
   it("registers handlers for all R0 endpoint families", () => {
@@ -19,6 +25,21 @@ describe("MSW handlers follow the draft API contract", () => {
     expect(me.permissions).toContain("backup.view");
     expect(me.permissions).toContain("backup.run");
     expect(typeof me.csrf_token).toBe("string");
+  });
+
+  it("backup mock payloads match BackupRun/BackupStatus contract (FR-102)", () => {
+    expect(demoBackupRun.kind).toBe("BACKUP");
+    expect(demoBackupRun.status).toBe("FAILED");
+    expect(demoBackupRun.encryption_status).toBe("NONE");
+    expect(demoBackupRun.verification_status).toBe("FAILED");
+    expect(demoBackupRun.error_summary).toContain("TODO-DECISION(OQ1)");
+    expect(demoBackupRun.checksum_sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const byName = Object.fromEntries(
+      demoHealth.components.map((c) => [c.name, c.status]),
+    );
+    expect(byName.backup).toBe("DEGRADED");
+    expect(demoHealth.versions.alembic_head).toBe("0009_backup_run");
   });
 
   it("mock roles mirror document permission skeleton (R2-09)", () => {

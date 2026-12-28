@@ -46,6 +46,9 @@ def test_build_archive_contains_manifest_database_and_documents(tmp_path: Path) 
     assert manifest["config_registry"] == "not_present"
     assert manifest["app_version"] == "0.1.0"
     assert manifest["alembic_head"] == "0009_backup_run"
+    assert manifest["database"]["engine"] == "sqlite"
+    assert manifest["database"]["size_bytes"] == len(b"sqlite-bytes")
+    assert manifest["database"]["checksum_sha256"] == _sha(b"sqlite-bytes")
     assert len(manifest["documents"]) == 1
     entry = manifest["documents"][0]
     assert entry["path"] == "documents/sub/a.txt"
@@ -77,3 +80,34 @@ def test_postgres_dump_source_fails_safe_without_pg_dump(
         source.dump(tmp_path)
     assert "pg_dump" in exc.value.safe_message
     assert "supersecret" not in exc.value.safe_message
+
+def test_postgres_dump_keeps_password_out_of_argv(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(archive.shutil, "which", lambda name: "/usr/bin/pg_dump")
+    captured: dict[str, object] = {}
+
+    class Completed:
+        returncode = 0
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["env"] = kwargs.get("env", {})
+        out_path = Path(cmd[cmd.index("--file") + 1])
+        out_path.write_bytes(b"dump-bytes")
+        return Completed()
+
+    monkeypatch.setattr(archive.subprocess, "run", fake_run)
+    source = archive.PostgresDumpBackupSource(
+        "postgresql+psycopg://kerjai:supersecret@db:5432/kerjai"
+    )
+    dest = source.dump(tmp_path)
+    assert dest.is_file()
+    cmd = captured["cmd"]
+    assert isinstance(cmd, list)
+    joined = " ".join(str(part) for part in cmd)
+    assert "supersecret" not in joined
+    assert "--no-password" in cmd
+    assert "user" not in joined
+    assert "kerjai@db:5432/kerjai" in joined
+    env = captured["env"]
+    assert isinstance(env, dict)
+    assert env.get("PGPASSWORD") == "supersecret"

@@ -1,5 +1,6 @@
 """S-3 integration tests: restore drill service (FR-102 AC-3/AC-4; TS-13)."""
 
+import sqlite3
 import uuid
 from pathlib import Path
 
@@ -33,7 +34,13 @@ def _scope() -> TenantScope:
 
 def _env(tmp_path: Path, override_settings):
     db_file = tmp_path / "app.sqlite"
-    db_file.write_bytes(b"sqlite-drill")
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute("CREATE TABLE demo (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO demo (id) VALUES (1)")
+        conn.commit()
+    finally:
+        conn.close()
     docs = tmp_path / "docs"
     docs.mkdir(exist_ok=True)
     (docs / "drill-doc.txt").write_bytes(b"drill-doc")
@@ -50,7 +57,8 @@ def test_restore_drill_fails_closed_without_verified_encrypted_backup(
     db_session: Session, override_settings, tmp_path: Path
 ) -> None:
     _env(tmp_path, override_settings)
-    run, replay = service.run_restore_drill(db_session, _scope(), idempotency_key="drill-1")
+    scope = _scope()
+    run, replay = service.run_restore_drill(db_session, scope, idempotency_key="drill-1")
     assert replay is False
     assert run.kind == "RESTORE_DRILL"
     assert run.status == "FAILED"
@@ -59,7 +67,7 @@ def test_restore_drill_fails_closed_without_verified_encrypted_backup(
     assert run.duration_ms is not None
 
     replay_run, replay_flag = service.run_restore_drill(
-        db_session, _scope(), idempotency_key="drill-1"
+        db_session, scope, idempotency_key="drill-1"
     )
     assert replay_flag is True and replay_run.id == run.id
 
@@ -103,6 +111,7 @@ def test_restore_drill_passes_with_synthetic_verified_encrypted_backup(
     assert run.error_summary is None
     assert run.result_summary is not None
     assert run.result_summary["documents_restored"] == 1
+    assert run.result_summary["database_validation"] == "sqlite_integrity_ok"
     assert run.result_summary["integrity"] == "passed"
     assert run.duration_ms is not None and run.duration_ms >= 0
     # live documents untouched

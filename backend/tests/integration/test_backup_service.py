@@ -118,3 +118,50 @@ def test_run_backup_with_missing_database_file_is_safe_failure(
     assert run.status == "FAILED"
     assert run.error_summary is not None and "SQLite" in run.error_summary
     assert "password" not in run.error_summary.lower()
+
+def test_status_ok_requires_verified_and_encrypted(
+    db_session: Session, override_settings, tmp_path: Path
+) -> None:
+    from app.core.models_base import utcnow
+    from app.modules.backup.models import BackupRun
+
+    _env(tmp_path, override_settings)
+    db_session.add(
+        BackupRun(
+            kind="BACKUP",
+            status="VERIFIED",
+            started_at=utcnow(),
+            encryption_status="NONE",
+            verification_status="PASSED",
+        )
+    )
+    db_session.commit()
+    status = service.get_status(db_session)
+    assert status.backup_component_status == "DEGRADED"
+
+
+def test_concurrent_idempotency_race_replays(
+    db_session: Session, override_settings, tmp_path: Path, monkeypatch
+) -> None:
+    _env(tmp_path, override_settings)
+    scope = _scope()
+    first, _ = service.run_backup(db_session, scope, idempotency_key="race-key")
+
+    from app.modules.backup.repository import BackupRepository
+
+    original = BackupRepository.get_by_idempotency_key
+    calls = {"n": 0}
+
+    def raced(self, key: str):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return None
+        return original(self, key)
+
+    monkeypatch.setattr(BackupRepository, "get_by_idempotency_key", raced)
+    replay_run, replay_flag = service.run_backup(
+        db_session, scope, idempotency_key="race-key"
+    )
+    assert replay_flag is True
+    assert replay_run.id == first.id
+    assert len(db_session.execute(select(BackupRun)).scalars().all()) == 1

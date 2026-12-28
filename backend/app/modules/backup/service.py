@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -136,6 +137,27 @@ def _validate_idempotency_key(key: str) -> str:
     return clean
 
 
+def _scope_matches(run: BackupRun, scope: TenantScope) -> bool:
+    return run.workspace_id == scope.workspace_id and run.company_id == scope.company_id
+
+
+def _conflict() -> AppError:
+    return AppError(
+        "IDEMPOTENCY_CONFLICT",
+        "Idempotency-Key sudah digunakan untuk operasi/scope lain.",
+        409,
+        [{"field": "Idempotency-Key", "issue": "conflict"}],
+    )
+
+
+def _replay_or_conflict(
+    existing: BackupRun, kind: str, scope: TenantScope
+) -> tuple[BackupRun, bool]:
+    if existing.kind != kind or not _scope_matches(existing, scope):
+        raise _conflict()
+    return existing, True
+
+
 def run_backup(
     db: Session, scope: TenantScope, *, idempotency_key: str
 ) -> tuple[BackupRun, bool]:
@@ -145,14 +167,7 @@ def run_backup(
     repo = BackupRepository(db)
     existing = repo.get_by_idempotency_key(key)
     if existing is not None:
-        if existing.kind != KIND_BACKUP:
-            raise AppError(
-                "IDEMPOTENCY_CONFLICT",
-                "Idempotency-Key sudah digunakan untuk operasi lain.",
-                409,
-                [{"field": "Idempotency-Key", "issue": "conflict"}],
-            )
-        return existing, True
+        return _replay_or_conflict(existing, KIND_BACKUP, scope)
 
     settings = get_settings()
     # Resolve alembic head BEFORE creating the run so a failed metadata query
@@ -172,7 +187,15 @@ def run_backup(
         request_id=get_correlation_id(),
         source="api",
     )
-    repo.add(run)
+    try:
+        repo.add(run)
+    except IntegrityError:
+        # F-06: concurrent duplicate key -> replay or IDEMPOTENCY_CONFLICT.
+        db.rollback()
+        raced = repo.get_by_idempotency_key(key)
+        if raced is not None:
+            return _replay_or_conflict(raced, KIND_BACKUP, scope)
+        raise _conflict() from None
 
     try:
         result = archive.build_archive(
@@ -254,14 +277,7 @@ def run_restore_drill(
     repo = BackupRepository(db)
     existing = repo.get_by_idempotency_key(key)
     if existing is not None:
-        if existing.kind != KIND_RESTORE_DRILL:
-            raise AppError(
-                "IDEMPOTENCY_CONFLICT",
-                "Idempotency-Key sudah digunakan untuk operasi lain.",
-                409,
-                [{"field": "Idempotency-Key", "issue": "conflict"}],
-            )
-        return existing, True
+        return _replay_or_conflict(existing, KIND_RESTORE_DRILL, scope)
 
     settings = get_settings()
     started = utcnow()
@@ -278,7 +294,14 @@ def run_restore_drill(
         request_id=get_correlation_id(),
         source="api",
     )
-    repo.add(run)
+    try:
+        repo.add(run)
+    except IntegrityError:
+        db.rollback()
+        raced = repo.get_by_idempotency_key(key)
+        if raced is not None:
+            return _replay_or_conflict(raced, KIND_RESTORE_DRILL, scope)
+        raise _conflict() from None
 
     backup = repo.latest_verified_encrypted_backup()
     if backup is None:
@@ -295,7 +318,10 @@ def run_restore_drill(
         )
     else:
         archive_path = Path(settings.backup_root) / str(backup.storage_location)
-        ok, detail = verify_archive(archive_path, backup.checksum_sha256)
+        try:
+            ok, detail = verify_archive(archive_path, backup.checksum_sha256)
+        except Exception:
+            ok, detail = False, "Verifikasi arsip backup gagal dibaca."
         if not ok:
             _finish(
                 run,
@@ -349,7 +375,10 @@ def get_status(db: Session) -> BackupStatusRead:
     last_drill = repo.latest(KIND_RESTORE_DRILL)
     if last_backup is None:
         component = "NOT_CONFIGURED"
-    elif last_backup.status == STATUS_VERIFIED:
+    elif (
+        last_backup.status == STATUS_VERIFIED
+        and last_backup.encryption_status == ENCRYPTION_ENCRYPTED
+    ):
         component = "OK"
     else:
         component = "DEGRADED"

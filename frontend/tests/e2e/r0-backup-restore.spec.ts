@@ -40,11 +40,15 @@ test("backup page shows fail-closed runs and triggers backup/drill", async ({
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Jalankan Backup" }).click();
   await expect(page.getByText(/TODO-DECISION\(OQ1\)/).first()).toBeVisible();
-  await expect(page.getByText("FAILED").first()).toBeVisible();
+  const latestRow = page.locator("tbody tr", { hasText: "BACKUP" }).first();
+  await expect(latestRow).toContainText("FAILED");
+  await expect(latestRow).toContainText("NONE");
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Jalankan Restore Drill" }).click();
-  await expect(page.getByText("RESTORE_DRILL").first()).toBeVisible();
+  const drillRow = page.locator("tbody tr", { hasText: "RESTORE_DRILL" }).first();
+  await expect(drillRow).toBeVisible();
+  await expect(drillRow).toContainText("FAILED");
 
   const statusResp = await page.request.get(`${API}/backup/status`);
   expect(statusResp.status()).toBe(200);

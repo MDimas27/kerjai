@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -18,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 
 class BackupError(Exception):
@@ -43,6 +44,8 @@ class BackupSource(Protocol):
 class SqliteFileBackupSource:
     """Dev/test source: copies the SQLite database file."""
 
+    engine = "sqlite"
+
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
 
@@ -57,6 +60,8 @@ class SqliteFileBackupSource:
 class PostgresDumpBackupSource:
     """PostgreSQL source via pg_dump (OQ2 tooling; fails safe if unavailable)."""
 
+    engine = "postgresql"
+
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
 
@@ -65,11 +70,38 @@ class PostgresDumpBackupSource:
             raise BackupError("pg_dump tidak tersedia pada environment ini.")
         dest = out_dir / "database.dump"
         try:
+            url = make_url(self.database_url)
+        except Exception:
+            raise BackupError("URL database tidak valid untuk backup.") from None
+        # F-02: never pass credentials in argv; use PGPASSWORD env and a
+        # password-less URL (INV-28).
+        password = url.password
+        sanitized_url = URL.create(
+            drivername=url.drivername,
+            username=url.username,
+            password=None,
+            host=url.host,
+            port=url.port,
+            database=url.database,
+            query=url.query,
+        ).render_as_string(hide_password=False)
+        env = os.environ.copy()
+        if password:
+            env["PGPASSWORD"] = password
+        try:
             completed = subprocess.run(
-                ["pg_dump", "--format=custom", "--file", str(dest), self.database_url],
+                [
+                    "pg_dump",
+                    "--no-password",
+                    "--format=custom",
+                    "--file",
+                    str(dest),
+                    sanitized_url,
+                ],
                 capture_output=True,
                 timeout=120,
                 check=False,
+                env=env,
             )
         except Exception:
             raise BackupError("pg_dump gagal dijalankan.") from None
@@ -107,6 +139,10 @@ def build_archive(
 ) -> ArchiveResult:
     root = Path(backup_root)
     root.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(root, 0o700)  # F-03: restrict access to backup root where supported.
+    except OSError:
+        pass
     tmp = root / f".tmp-{uuid.uuid4().hex}"
     tmp.mkdir(parents=True, exist_ok=True)
     try:
@@ -117,7 +153,12 @@ def build_archive(
             "created_at": datetime.now(UTC).isoformat(),
             "app_version": app_version,
             "alembic_head": alembic_head,
-            "database": {"file": db_file.name},
+            "database": {
+                "file": db_file.name,
+                "engine": getattr(source, "engine", "sqlite"),
+                "size_bytes": db_file.stat().st_size,
+                "checksum_sha256": sha256_file(db_file),
+            },
             "documents": [],
             # FR-102 AC-5 / FR-070: config registry not implemented yet (seam).
             "config_registry": "not_present",
@@ -153,6 +194,10 @@ def build_archive(
             tar.add(db_file, arcname=f"database/{db_file.name}")
             if docs_tmp is not None:
                 tar.add(docs_tmp, arcname="documents")
+        try:
+            os.chmod(archive_path, 0o600)
+        except OSError:
+            pass
         return ArchiveResult(
             path=archive_path,
             checksum_sha256=sha256_file(archive_path),

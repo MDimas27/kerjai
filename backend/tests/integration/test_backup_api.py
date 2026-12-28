@@ -51,6 +51,12 @@ def test_backup_auth_and_permission_matrix(
         ).status_code
         == 401
     )
+    assert (
+        auth_client.post(
+            "/api/v1/backup/restore-drill", headers={"Idempotency-Key": "auth-2"}
+        ).status_code
+        == 401
+    )
 
     no_perms = make_client(_scope(frozenset()))
     assert no_perms.get("/api/v1/backup/status").status_code == 403
@@ -153,3 +159,19 @@ def test_backup_trigger_idempotency_status_list_and_audit(
     # no secret material leaked in API payloads
     combined = str(body) + str(drill_body)
     assert "password" not in combined.lower()
+
+def test_idempotency_key_is_scoped_to_requester_scope(
+    make_client, override_settings, tmp_path: Path
+) -> None:
+    _env(tmp_path, override_settings)
+    scope_a = _scope()
+    first = make_client(scope_a).post(
+        "/api/v1/backup/runs", headers={"Idempotency-Key": "shared-key"}
+    )
+    assert first.status_code == 201
+    other_scope = make_client(_scope())
+    cross = other_scope.post(
+        "/api/v1/backup/runs", headers={"Idempotency-Key": "shared-key"}
+    )
+    assert cross.status_code == 409
+    assert cross.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"

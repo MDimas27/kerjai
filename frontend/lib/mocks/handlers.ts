@@ -179,7 +179,7 @@ const demoDocumentVersion = {
   created_at: now,
 };
 
-const demoBackupRun = {
+export const demoBackupRun = {
   id: "00000000-0000-0000-0000-000000000951",
   kind: "BACKUP",
   status: "FAILED",
@@ -200,7 +200,7 @@ const demoBackupRun = {
   updated_at: now,
 };
 
-const demoHealth = {
+export const demoHealth = {
   overall_status: "OK",
   generated_at: now,
   components: [
@@ -209,11 +209,15 @@ const demoHealth = {
     { name: "queue", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-23)" },
     { name: "ai_runtime", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-07)" },
     { name: "cloud_connection", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-18)" },
-    { name: "backup", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-08)" },
+    {
+      name: "backup",
+      status: "DEGRADED",
+      detail: "Backup terakhir berstatus FAILED (enkripsi pending — TODO-DECISION(OQ1)).",
+    },
     { name: "license", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-09)" },
     { name: "version", status: "OK", detail: "app 0.1.0" },
   ],
-  versions: { app: "0.1.0", python: "3.14.11", alembic_head: "0008_documents" },
+  versions: { app: "0.1.0", python: "3.14.11", alembic_head: "0009_backup_run" },
 };
 
 export const handlers = [

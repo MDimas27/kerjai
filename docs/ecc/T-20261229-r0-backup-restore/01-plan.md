@@ -189,3 +189,17 @@ def decrypt_file(src: Path, key_path: Path, out_dir: Path) -> Path
 - **OQ2:** `SqliteFileBackupSource` dipakai untuk URL SQLite (dev/test); `PostgresDumpBackupSource` memanggil `pg_dump` via subprocess dan gagal ter-redaksi bila binary tidak tersedia (tidak tersedia di runner lokal; tidak ada dependency baru).
 - **Lokal:** verifikasi memakai SQLite + temp dir; Docker daemon tidak aktif → restore drill PostgreSQL nyata tetap di CI/ops (residual risiko).
 - **E2E:** 4 file e2e berbagi satu DB per run dengan bootstrap toleran 409; role operations (tanpa `backup.*`) menguji state permission + API 403; tombol aksi hanya tampil untuk `backup.run` (diuji di komponen).
+
+## 13. Perbaikan Review Round 1 (Verdict BLOCK → diperbaiki)
+
+- **F-01 (HIGH, blocking):** `backend/app/modules/backup/drill.py` kini memvalidasi dump database nyata sebelum melaporkan `database_restored`/`integrity=passed`: SQLite → buka hasil ekstrak read-only + `PRAGMA integrity_check`; PostgreSQL → `pg_restore --list` (fail-closed bila `pg_restore` tidak tersedia); manifest menyimpan `database.engine`, `size_bytes`, `checksum_sha256` dan checksum dump diverifikasi saat drill + verify (`archive.py`, `verify.py`). Test negatif ditambahkan: dump SQLite rusak → `BackupError`; checksum dump/tipe manifest salah → FAIL; `result_summary.database_validation` = `sqlite_integrity_ok`/`pg_restore_list_ok`.
+- **F-02 (MEDIUM):** `PostgresDumpBackupSource` tidak lagi menaruh password di argv `pg_dump`; URL di-sanitize (tanpa password), kredensial via env `PGPASSWORD`, `--no-password`; unit test memastikan password tidak muncul di argv dan dikirim via env.
+- **F-03 (LOW):** root backup `chmod 0700`, arsip `chmod 0600` (best-effort, diabaikan bila OS tidak mendukung); risiko arsip plaintext sampai OQ1/OD-20 tercatat di runbook.
+- **F-04 (LOW):** `get_status` kini `OK` hanya bila `status == VERIFIED` **dan** `encryption_status == ENCRYPTED` (selaras `get_backup_health`); test ditambahkan.
+- **F-05 (LOW):** replay `Idempotency-Key` terikat scope pemanggil (`workspace_id`/`company_id`) dan kind; lintas scope/kind → `409 IDEMPOTENCY_CONFLICT`; test lintas scope ditambahkan; didokumentasikan di data dictionary + runbook.
+- **F-06 (LOW):** race unique key ditangani: `IntegrityError` saat insert → rollback + lookup → replay atau `IDEMPOTENCY_CONFLICT`; test race ditambahkan.
+- **F-07 (LOW):** `verify_archive` memvalidasi tipe manifest defensif (dict/list/str) dan menangkap error apa pun menjadi FAIL aman; pemanggilan di service dibungkus `try/except` sehingga tidak 500.
+- **F-08 (LOW):** `docs/data-dictionary/README.md` §6 tidak lagi memasukkan `backup` ke komponen `NOT_CONFIGURED` tetap.
+- **F-09 (LOW):** mock frontend `demoHealth` backup = `DEGRADED`, `alembic_head = 0009_backup_run`; contract test memeriksa payload backup + health.
+- **F-10 (LOW):** test 401 `POST /backup/restore-drill` ditambahkan; assertion e2e lebih spesifik (baris `BACKUP`/`RESTORE_DRILL` berisi `FAILED`/`NONE`).
+- Validasi ulang penuh setelah perbaikan: backend `pytest` full, ruff, mypy, alembic up/down/up, compose config; frontend lint/typecheck/vitest/build/playwright.
