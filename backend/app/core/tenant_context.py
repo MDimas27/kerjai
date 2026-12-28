@@ -20,6 +20,11 @@ class TenantScope:
     branch_id: UUID | None
     user_id: UUID
     permissions: frozenset[str] = field(default_factory=frozenset)
+    actor_email: str | None = None
+
+    @property
+    def actor_label(self) -> str:
+        return self.actor_email or str(self.user_id)
 
 
 @dataclass(frozen=True)

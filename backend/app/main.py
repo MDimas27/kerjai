@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import CorrelationIdMiddleware, register_error_handlers
+from app.modules.workspace.router import router as workspace_router
 
 
 def create_app() -> FastAPI:
@@ -16,6 +17,8 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(CorrelationIdMiddleware)
     register_error_handlers(app)
+
+    app.include_router(workspace_router)
 
     @app.get("/api/v1/meta")
     def meta() -> dict[str, str]:

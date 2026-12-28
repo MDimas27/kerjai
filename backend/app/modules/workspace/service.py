@@ -1,0 +1,262 @@
+"""Workspace use cases (FR-001; ARD §5.3).
+
+Every mutation writes an audit event via the audit module's public service
+(FR-100; INV-27). No hard delete path exists (FR-001 AC-5; TODO-DECISION(OD-20)).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.core.tenant_context import TenantScope
+from app.modules.audit.schemas import AuditEventDraft
+from app.modules.audit.service import AuditService
+from app.modules.workspace.models import (
+    STATUS_ACTIVE,
+    STATUS_INACTIVE,
+    Branch,
+    Company,
+    Workspace,
+)
+from app.modules.workspace.repository import (
+    BranchRepository,
+    CompanyRepository,
+    WorkspaceRepository,
+)
+from app.modules.workspace.schemas import (
+    BranchCreate,
+    BranchUpdate,
+    CompanyCreate,
+    CompanyUpdate,
+)
+
+
+def _audit(
+    db: Session,
+    scope: TenantScope,
+    *,
+    action: str,
+    entity: str,
+    entity_id: str,
+    before: Mapping[str, object] | None,
+    after: Mapping[str, object] | None,
+    reason: str | None = None,
+) -> None:
+    from app.core.errors import get_correlation_id
+
+    AuditService(db).write(
+        AuditEventDraft(
+            actor=scope.actor_label,
+            actor_user_id=scope.user_id,
+            workspace_id=scope.workspace_id,
+            company_id=scope.company_id,
+            action=action,
+            entity=entity,
+            entity_id=entity_id,
+            before=dict(before) if before is not None else None,
+            after=dict(after) if after is not None else None,
+            reason=reason,
+            request_id=get_correlation_id(),
+            source="api",
+        )
+    )
+
+
+def _company_snapshot(company: Company) -> dict[str, object]:
+    return {
+        "legal_name": company.legal_name,
+        "display_name": company.display_name,
+        "base_currency": company.base_currency,
+        "timezone": company.timezone,
+        "address": company.address,
+        "status": company.status,
+    }
+
+
+def get_current_workspace(db: Session, scope: TenantScope) -> Workspace:
+    ws = WorkspaceRepository(db).get(scope.workspace_id)
+    if ws is None:
+        raise AppError("NOT_FOUND", "Workspace tidak ditemukan.", 404)
+    return ws
+
+
+def update_workspace(db: Session, scope: TenantScope, name: str) -> Workspace:
+    ws = get_current_workspace(db, scope)
+    before = {"name": ws.name}
+    ws.name = name
+    _audit(
+        db,
+        scope,
+        action="update",
+        entity="workspace",
+        entity_id=str(ws.id),
+        before=before,
+        after={"name": name},
+    )
+    db.commit()
+    db.refresh(ws)
+    return ws
+
+
+def deactivate_workspace(db: Session, scope: TenantScope, reason: str) -> Workspace:
+    """FR-001 AC-5: no hard delete; retention/export process pending OD-20.
+
+    TODO-DECISION(OD-20): retention and export process not implemented.
+    """
+
+    ws = get_current_workspace(db, scope)
+    if ws.status == STATUS_INACTIVE:
+        return ws
+    ws.status = STATUS_INACTIVE
+    _audit(
+        db,
+        scope,
+        action="deactivate",
+        entity="workspace",
+        entity_id=str(ws.id),
+        before={"status": STATUS_ACTIVE},
+        after={"status": STATUS_INACTIVE},
+        reason=reason,
+    )
+    db.commit()
+    db.refresh(ws)
+    return ws
+
+
+def list_companies(db: Session, scope: TenantScope) -> list[Company]:
+    return CompanyRepository(db).list_for_workspace(scope.workspace_id)
+
+
+def get_company(db: Session, scope: TenantScope, company_id: UUID) -> Company:
+    company = CompanyRepository(db).get(scope.workspace_id, company_id)
+    if company is None:
+        # Cross-tenant access is denied by scope filter (INV-25; TS-01).
+        raise AppError("NOT_FOUND", "Company tidak ditemukan.", 404)
+    return company
+
+
+def create_company(db: Session, scope: TenantScope, data: CompanyCreate) -> Company:
+    repo = CompanyRepository(db)
+    company = Company(
+        workspace_id=scope.workspace_id,
+        legal_name=data.legal_name,
+        display_name=data.display_name,
+        base_currency=data.base_currency,
+        timezone=data.timezone,
+        address=data.address,
+        status=STATUS_ACTIVE,
+    )
+    repo.add(company)
+    _audit(
+        db,
+        scope,
+        action="create",
+        entity="company",
+        entity_id=str(company.id),
+        before=None,
+        after=_company_snapshot(company),
+    )
+    db.commit()
+    db.refresh(company)
+    return company
+
+
+def update_company(
+    db: Session, scope: TenantScope, company_id: UUID, data: CompanyUpdate
+) -> Company:
+    company = get_company(db, scope, company_id)
+    before = _company_snapshot(company)
+    changes = data.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        setattr(company, field, value)
+    after = _company_snapshot(company)
+    _audit(
+        db,
+        scope,
+        action="update",
+        entity="company",
+        entity_id=str(company.id),
+        before=before,
+        after=after,
+    )
+    db.commit()
+    db.refresh(company)
+    return company
+
+
+def deactivate_company(
+    db: Session, scope: TenantScope, company_id: UUID, reason: str
+) -> Company:
+    company = get_company(db, scope, company_id)
+    if company.status == STATUS_INACTIVE:
+        return company
+    company.status = STATUS_INACTIVE
+    _audit(
+        db,
+        scope,
+        action="deactivate",
+        entity="company",
+        entity_id=str(company.id),
+        before={"status": STATUS_ACTIVE},
+        after={"status": STATUS_INACTIVE},
+        reason=reason,
+    )
+    db.commit()
+    db.refresh(company)
+    return company
+
+
+def list_branches(db: Session, scope: TenantScope) -> list[Branch]:
+    return BranchRepository(db).list_for_workspace(scope.workspace_id)
+
+
+def create_branch(db: Session, scope: TenantScope, data: BranchCreate) -> Branch:
+    # Company must belong to the session workspace (INV-25).
+    company = get_company(db, scope, data.company_id)
+    if company.status != STATUS_ACTIVE:
+        raise AppError("VALIDATION_FAILED", "Company tidak aktif.", 422)
+    branch = Branch(
+        workspace_id=scope.workspace_id,
+        company_id=company.id,
+        name=data.name,
+        status=STATUS_ACTIVE,
+    )
+    BranchRepository(db).add(branch)
+    _audit(
+        db,
+        scope,
+        action="create",
+        entity="branch",
+        entity_id=str(branch.id),
+        before=None,
+        after={"company_id": str(branch.company_id), "name": branch.name, "status": branch.status},
+    )
+    db.commit()
+    db.refresh(branch)
+    return branch
+
+
+def update_branch(
+    db: Session, scope: TenantScope, branch_id: UUID, data: BranchUpdate
+) -> Branch:
+    branch = BranchRepository(db).get(scope.workspace_id, branch_id)
+    if branch is None:
+        raise AppError("NOT_FOUND", "Branch tidak ditemukan.", 404)
+    before = {"name": branch.name}
+    branch.name = data.name
+    _audit(
+        db,
+        scope,
+        action="update",
+        entity="branch",
+        entity_id=str(branch.id),
+        before=before,
+        after={"name": branch.name},
+    )
+    db.commit()
+    db.refresh(branch)
+    return branch
