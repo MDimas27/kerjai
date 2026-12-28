@@ -145,7 +145,7 @@ Aturan docs/06 §4: test negatif per endpoint (permission), test redaksi secret 
 | Step | Status | File berubah | Test + hasil | Catatan/deviasi |
 |---|---|---|---|---|
 | S-1 | DONE | `backend/app/modules/identity/permission_registry.py`, `backend/app/core/config.py`, `backend/tests/unit/test_permission_registry.py` | `pytest tests/unit/test_permission_registry.py` → 3 passed; `ruff` OK; `mypy` OK | Resource `system` + seed skeleton Owner/Admin (`TODO-DECISION(Q9)`); config `app_version` (FR-101 AC-1; OD-24 informasional) |
-| S-2 | PENDING | — | — | — |
+| S-2 | DONE | `backend/app/modules/system_health/{__init__,schemas,service,router}.py`, `backend/app/main.py`, `backend/tests/unit/test_system_health_service.py`, `backend/tests/integration/test_system_health.py` | `pytest -o addopts="" -q` → 104 passed (6 unit + 4 integration baru); `ruff` OK; `mypy` OK | 8 komponen (database/storage/version faktual; queue/ai_runtime/cloud_connection/backup/license `NOT_CONFIGURED` + `TODO-DECISION(OD-07/08/09/18/23)`); wet WIP: redaksi secrets + mask URL DB; audit `export`; `HEALTH_CRITICAL` security event untuk DOWN; tanpa dependency/migration baru |
 | S-3 | PENDING | — | — | — |
 | SP-1 | PENDING | — | — | — |
 | A-1 | PENDING | — | — | — |
