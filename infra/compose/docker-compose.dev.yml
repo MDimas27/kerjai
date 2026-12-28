@@ -30,8 +30,12 @@ services:
       KERJAI_ENVIRONMENT: development
       # ARD §9.1: persistent local volume behind storage adapter (never public path).
       KERJAI_DOCUMENT_STORAGE_ROOT: /app/data/documents
+      # FR-102 / ARD §12.4: local backup root (no offsite/purge; OD-20 open).
+      KERJAI_BACKUP_ROOT: /app/data/backups
+      KERJAI_BACKUP_ENCRYPTION_ALGORITHM: none
     volumes:
       - kerjai_documents:/app/data/documents
+      - kerjai_backups:/app/data/backups
     ports:
       - "8000:8000"
     depends_on:
@@ -41,3 +45,4 @@ services:
 volumes:
   kerjai_pgdata:
   kerjai_documents:
+  kerjai_backups:

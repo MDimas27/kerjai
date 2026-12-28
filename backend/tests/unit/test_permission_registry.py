@@ -29,3 +29,14 @@ def test_system_permissions_skeleton_q9() -> None:
     assert {"system.view", "system.export"} <= STANDARD_ROLES["admin"].permissions
     assert "system.view" not in STANDARD_ROLES["operations"].permissions
     assert "system.export" not in STANDARD_ROLES["auditor"].permissions
+
+
+def test_backup_permissions_skeleton_q9() -> None:
+    assert "backup" in RESOURCES
+    perms = set(all_permissions())
+    assert {"backup.view", "backup.run"} <= perms
+    # TODO-DECISION(Q9): skeleton Owner/Admin only until PO decides IT Admin role.
+    assert {"backup.view", "backup.run"} <= STANDARD_ROLES["owner"].permissions
+    assert {"backup.view", "backup.run"} <= STANDARD_ROLES["admin"].permissions
+    assert "backup.run" not in STANDARD_ROLES["operations"].permissions
+    assert "backup.view" not in STANDARD_ROLES["auditor"].permissions

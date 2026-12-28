@@ -26,11 +26,21 @@ RESOURCES: tuple[str, ...] = (
     "audit",
     "document",
     "system",
+    "backup",
 )
 
 
+# Resource-specific actions beyond the FR-002 AC-3 baseline eight.
+EXTRA_RESOURCE_ACTIONS: dict[str, tuple[str, ...]] = {
+    "backup": ("run",),
+}
+
+
 def all_permissions() -> list[str]:
-    return [f"{resource}.{action}" for resource in RESOURCES for action in ACTIONS]
+    perms = [f"{resource}.{action}" for resource in RESOURCES for action in ACTIONS]
+    for resource, extra_actions in EXTRA_RESOURCE_ACTIONS.items():
+        perms.extend(f"{resource}.{action}" for action in extra_actions)
+    return perms
 
 
 def _perms(*pairs: tuple[str, tuple[str, ...]]) -> set[str]:
@@ -65,6 +75,7 @@ STANDARD_ROLES: dict[str, RoleSeed] = {
             ("document", ("view", "create", "update", "admin", "export")),
             # TODO-DECISION(Q9): IT Admin role separation pending PO; skeleton Owner/Admin.
             ("system", ("view", "export")),
+            ("backup", ("view", "run")),
         ),
         require_mfa=True,
     ),

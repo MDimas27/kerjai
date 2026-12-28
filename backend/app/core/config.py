@@ -59,6 +59,13 @@ class Settings(BaseSettings):
     # the ARD stack (§1.1).
     malware_scan_enabled: bool = False
 
+    # FR-102 Backup & Restore. TODO-DECISION(OQ1/OD-08/OD-20): defaults are
+    # development placeholders; encryption algorithm/key and RPO/RTO/retention
+    # require PO decisions. Until then backups fail closed (never VERIFIED).
+    backup_root: str = "./data/backups"
+    backup_encryption_key_path: str = ""
+    backup_encryption_algorithm: str = "none"
+
     bootstrap_token: str | None = None
     bootstrap_admin_password: str | None = None
     cors_origins: str = ""

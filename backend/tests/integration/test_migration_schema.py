@@ -51,6 +51,7 @@ def test_migrated_schema_supports_uom_conversion_and_item() -> None:
 
     tables = set(inspect(engine).get_table_names())
     assert {"document", "document_version", "document_link"} <= tables
+    assert "backup_run" in tables
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     db = factory()
     try:
