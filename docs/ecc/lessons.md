@@ -16,3 +16,9 @@ Dibaca agent di awal sesi (docs/00-document-map.md §5). Jangan edit entri lama.
 2026-12-29 | T-20261229-r0-documents-storage | Validasi whitespace/length field harus eksplisit di service sebelum DB (PostgreSQL 500 jika panjang berlebih) | Tambah test negatif whitespace dan max_length untuk field teks/header
 2026-12-29 | T-20261229-r0-documents-storage | Test permission/cross-tenant harus mencakup semua endpoint (termasuk versions & deactivate) | Buat matriks endpoint x aksi (403) + endpoint x tenant (404) di test
 2026-12-29 | T-20261229-r0-documents-storage | Config keamanan baru (Q10) harus masuk production guard dan mock kontrak frontend harus sinkron dengan seed permission | Perbarui PRODUCTION_REQUIRED_ENV + mocks/contract test setiap menambah config/permission
+
+2026-12-29 | T-20261229-r0-system-health | Health check harus tetap mengembalikan status DOWN saat DB/session gagal; penulisan audit/alert best-effort dengan rollback agar tidak menjadi 500 | Bungkus evaluator + penulisan alert dengan try/except + safe rollback; test session rusak
+2026-12-29 | T-20261229-r0-system-health | Redaksi kredensial URL DB harus mencakup query string dan seluruh parsing dibungkus fail-closed | Mask query keys sensitif + try/except seluruh masking; test URL query credentials
+2026-12-29 | T-20261229-r0-system-health | Komponen sistem yang belum ada di stack harus dilaporkan NOT_CONFIGURED, bukan OK (INV-33) | Gunakan enum status eksplisit + detail OD terkait
+2026-12-29 | T-20261229-r0-system-health | State UI (loading/empty/error/permission) wajib ada test-nya sesuai docs/06 §4.4 | Tambah test loading/empty/error/permission per view
+2026-12-29 | T-20261229-r0-system-health | E2E harus memverifikasi seluruh komponen/field yang dijanjikan step plan, bukan hanya sebagian | Loop seluruh komponen + assertion field redaksi
