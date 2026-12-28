@@ -28,6 +28,10 @@ services:
     environment:
       KERJAI_DATABASE_URL: postgresql+psycopg://kerjai:kerjai_dev_only@db:5432/kerjai
       KERJAI_ENVIRONMENT: development
+      # ARD §9.1: persistent local volume behind storage adapter (never public path).
+      KERJAI_DOCUMENT_STORAGE_ROOT: /app/data/documents
+    volumes:
+      - kerjai_documents:/app/data/documents
     ports:
       - "8000:8000"
     depends_on:
@@ -36,3 +40,4 @@ services:
 
 volumes:
   kerjai_pgdata:
+  kerjai_documents:

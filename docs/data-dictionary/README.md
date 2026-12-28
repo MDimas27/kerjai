@@ -45,3 +45,14 @@ Semua entitas di bawah memiliki `id`, `workspace_id`, `company_id`, `branch_id?`
 - OD-04 (multi-company) & OD-22 (MFA) masih OPEN → struktur/seam saja, bukan perilaku aktif.
 - Skema fisik diverifikasi pada SQLite lokal dan (rencana CI) PostgreSQL 18.7; RLS PostgreSQL belum diaktifkan.
 - Skema final akan diperbarui di sini saat modul R1 menambah tabel transaksi.
+
+## 5. Documents (FR-090; R0 storage)
+
+| Tabel | Kolom | Aturan |
+|---|---|---|
+| `document` | `id`, `workspace_id`, `company_id`, `branch_id?`, `name`, `description?`, `mime_type`, `size_bytes`, `checksum_sha256`, `storage_key` (unik; tidak diekspos API), `version`, `status` (ACTIVE/INACTIVE), `classification?`, `malware_scan_status` (default `NOT_SCANNED`), `retention_policy?`, `legal_hold` (default false), `upload_idempotency_key?`, `upload_payload_hash?`, `uploaded_by?`, `source`, `created_at`, `updated_at` | FR-090 AC-1..6; INV-01/06/29; TODO-DECISION(OD-20/OD-21); unik `(workspace_id, company_id, upload_idempotency_key)` |
+| `document_version` | `id`, `document_id` FK RESTRICT, `version`, `storage_key` (unik), `size_bytes`, `checksum_sha256`, `mime_type`, `created_by?`, `created_at` | unik `(document_id, version)`; versioning FR-090 AC-1 |
+| `document_link` | `id`, `document_id` FK RESTRICT, `workspace_id`, `company_id`, `entity_type`, `entity_id`, `created_at` | seam R1 attachment (FR-090 AC-4); unik `(document_id, entity_type, entity_id)` |
+
+- File fisik disimpan di bawah `KERJAI_DOCUMENT_STORAGE_ROOT` via `LocalDiskStorage` (ARD §9.1) — tidak pernah disajikan via path publik; unduh hanya via `GET /api/v1/documents/{id}/download` (permission `document.export`, audit `download`).
+- Batas ukuran & MIME = config placeholder (`TODO-DECISION(Q10)`); malware scanning = seam (`TODO-DECISION` / FR-090 AC-3).
