@@ -8,6 +8,7 @@ export const messages: Record<string, string> = {
   "nav.roles": "Role & Izin",
   "nav.masterData": "Master Data",
   "nav.audit": "Audit & Keamanan",
+  "nav.documents": "Dokumen",
   "nav.logout": "Keluar",
   "nav.singleCompanyNote": "Mode single company (struktur siap ekspansi).",
 
@@ -113,6 +114,29 @@ export const messages: Record<string, string> = {
   "audit.time": "Waktu",
   "audit.reason": "Alasan",
   "audit.detail": "Detail",
+
+  "documents.title": "Dokumen",
+  "documents.upload": "Unggah Dokumen",
+  "documents.uploading": "Mengunggah...",
+  "documents.name": "Nama dokumen",
+  "documents.description": "Deskripsi",
+  "documents.classification": "Klasifikasi (opsional)",
+  "documents.file": "File",
+  "documents.listTitle": "Daftar Dokumen",
+  "documents.nameCol": "Nama",
+  "documents.typeCol": "Tipe",
+  "documents.sizeCol": "Ukuran",
+  "documents.versionCol": "Versi",
+  "documents.scanCol": "Pemindaian",
+  "documents.detail": "Detail",
+  "documents.download": "Unduh",
+  "documents.deactivate": "Nonaktifkan",
+  "documents.empty": "Belum ada dokumen.",
+  "documents.versions": "Versi",
+  "documents.odNote":
+    "Klasifikasi hanya metadata (OD-21); retensi/legal hold belum aktif (OD-20); pemindaian malware berupa seam.",
+  "documents.confirmDeactivate": "Nonaktifkan dokumen ini? File tidak dihapus.",
+  "documents.uploaded": "Dokumen berhasil diunggah.",
 
   "security.uiHidingNotControl":
     "Menu yang disembunyikan bukan kontrol keamanan; server memvalidasi izin pada setiap permintaan.",

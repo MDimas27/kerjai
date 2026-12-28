@@ -97,6 +97,37 @@ const masterResources = [
   "currencies",
 ];
 
+const demoDocument = {
+  id: "00000000-0000-0000-0000-000000000901",
+  workspace_id: demoMembership.workspace_id,
+  company_id: demoMembership.company_id,
+  branch_id: null,
+  name: "Dokumen Demo",
+  description: null,
+  mime_type: "text/plain",
+  size_bytes: 17,
+  checksum_sha256: "a".repeat(64),
+  version: 1,
+  status: "ACTIVE",
+  classification: null,
+  malware_scan_status: "NOT_SCANNED",
+  retention_policy: null,
+  legal_hold: false,
+  created_at: now,
+  updated_at: now,
+};
+
+const demoDocumentVersion = {
+  id: "00000000-0000-0000-0000-000000000903",
+  document_id: demoDocument.id,
+  version: 1,
+  size_bytes: 17,
+  checksum_sha256: "a".repeat(64),
+  mime_type: "text/plain",
+  created_by: demoUser.id,
+  created_at: now,
+};
+
 export const handlers = [
   http.post("/api/v1/auth/login", async ({ request }) => {
     const body = (await request.json()) as { email?: string; password?: string };
@@ -262,6 +293,41 @@ export const handlers = [
       idempotency_key: "mock-key",
       replayed: false,
     }),
+  ),
+
+  http.get("/api/v1/documents", () =>
+    HttpResponse.json({
+      data: [demoDocument],
+      meta: { page: 1, page_size: 25, total: 1, filters_applied: {}, as_of: now },
+    }),
+  ),
+  http.post("/api/v1/documents", async ({ request }) => {
+    const body = await request.formData().catch(() => null);
+    const name = body ? String(body.get("name") ?? "Dokumen") : "Dokumen";
+    return HttpResponse.json(
+      { ...demoDocument, id: "00000000-0000-0000-0000-000000000902", name },
+      { status: 201 },
+    );
+  }),
+  http.get("/api/v1/documents/:id", () => HttpResponse.json(demoDocument)),
+  http.get("/api/v1/documents/:id/versions", () =>
+    HttpResponse.json([demoDocumentVersion]),
+  ),
+  http.get("/api/v1/documents/:id/download", () =>
+    new HttpResponse("demo file content", {
+      headers: {
+        "Content-Type": "text/plain",
+        "Content-Disposition": "attachment; filename=demo.txt",
+        "X-Checksum-SHA256": demoDocument.checksum_sha256,
+      },
+    }),
+  ),
+  http.patch("/api/v1/documents/:id", async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    return HttpResponse.json({ ...demoDocument, ...body });
+  }),
+  http.post("/api/v1/documents/:id/deactivate", () =>
+    HttpResponse.json({ ...demoDocument, status: "INACTIVE" }),
   ),
 
   http.get("/api/v1/audit/events", () =>

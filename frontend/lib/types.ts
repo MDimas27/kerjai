@@ -95,6 +95,37 @@ export type ListEnvelope<T> = {
   meta: { page: number; page_size: number; total: number; filters_applied: Record<string, unknown> };
 };
 
+export type DocumentItem = {
+  id: string;
+  workspace_id: string;
+  company_id: string;
+  branch_id: string | null;
+  name: string;
+  description: string | null;
+  mime_type: string;
+  size_bytes: number;
+  checksum_sha256: string;
+  version: number;
+  status: "ACTIVE" | "INACTIVE";
+  classification: string | null;
+  malware_scan_status: string;
+  retention_policy: string | null;
+  legal_hold: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DocumentVersion = {
+  id: string;
+  document_id: string;
+  version: number;
+  size_bytes: number;
+  checksum_sha256: string;
+  mime_type: string;
+  created_by: string | null;
+  created_at: string;
+};
+
 export type AuditEvent = {
   id: string;
   actor: string;
