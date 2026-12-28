@@ -22,3 +22,9 @@ Dibaca agent di awal sesi (docs/00-document-map.md §5). Jangan edit entri lama.
 2026-12-29 | T-20261229-r0-system-health | Komponen sistem yang belum ada di stack harus dilaporkan NOT_CONFIGURED, bukan OK (INV-33) | Gunakan enum status eksplisit + detail OD terkait
 2026-12-29 | T-20261229-r0-system-health | State UI (loading/empty/error/permission) wajib ada test-nya sesuai docs/06 §4.4 | Tambah test loading/empty/error/permission per view
 2026-12-29 | T-20261229-r0-system-health | E2E harus memverifikasi seluruh komponen/field yang dijanjikan step plan, bukan hanya sebagian | Loop seluruh komponen + assertion field redaksi
+
+2026-12-29 | T-20261229-r0-backup-restore | Restore drill tidak boleh mengklaim database_restored/integrity tanpa memvalidasi dump (SQLite PRAGMA integrity_check; PostgreSQL pg_restore --list) | Validasi DB nyata + test dump rusak; jangan set field sukses hanya dari keberadaan file
+2026-12-29 | T-20261229-r0-backup-restore | Kredensial pg_dump tidak boleh di argv; gunakan PGPASSWORD + URL tanpa password; libpq butuh skema postgresql:// (bukan postgresql+psycopg://) | Normalkan scheme + sanitasi kredensial; test argv tidak memuat password
+2026-12-29 | T-20261229-r0-backup-restore | Nilai path dari manifest arsip tetap input tidak tepercaya; validasi terhadap .. dan path absolut sebelum dipakai | Guard PurePosixPath untuk database.file/doc.path + test traversal
+2026-12-29 | T-20261229-r0-backup-restore | Replay Idempotency-Key pada resource deployment-level harus terikat scope pemanggil dan tahan race unique constraint | Bandingkan scope+kind; tangkap IntegrityError → replay/409 IDEMPOTENCY_CONFLICT
+2026-12-29 | T-20261229-r0-backup-restore | Fitur dengan TODO-DECISION blocking (enkripsi OQ1) harus fail-closed: status gagal jujur + alasan ter-redaksi, dan Gate 2 ditandai HOLD bukan selesai | Guard fail-closed + catat residual; jangan menandai VERIFIED sebelum syarat keamanan terpenuhi
