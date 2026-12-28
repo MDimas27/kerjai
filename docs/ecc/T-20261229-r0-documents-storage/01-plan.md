@@ -165,7 +165,7 @@ Aturan docs/06 §4: test negatif per endpoint (permission/cross-tenant/state inv
 |---|---|---|---|---|
 | S-1 | DONE | `backend/app/core/config.py`, `backend/app/modules/identity/permission_registry.py`, `backend/migrations/versions/0008_documents.py`, `backend/tests/unit/test_permission_registry.py`, `backend/tests/integration/test_migration_schema.py` | `pytest -o addopts="" -q` → 75 passed; `ruff` OK; `mypy` OK; `alembic upgrade/downgrade/upgrade` OK (0001..0008) | Resource `document` + seed role skeleton (`TODO-DECISION(Q9)`); config doc storage/max upload/MIME placeholder (`TODO-DECISION(Q10)`); kolom seam OD-20/OD-21; malware_scan_status seam; migration smoke cek tabel documents |
 | S-2 | DONE | `backend/app/modules/documents/{__init__,storage,models,schemas,repository}.py`, `backend/app/models_registry.py`, `backend/tests/unit/test_documents_storage.py` | `pytest -o addopts="" -q` → 78 passed; `ruff` OK; `mypy` OK | Adapter LocalDiskStorage + protocol; key UUID server-side + traversal guard + SHA-256; model/schema/repo scope-aware; `storage_key` tidak diekspos di schema |
-| S-3 | DONE | `backend/app/modules/documents/{service,router}.py`, `backend/app/main.py`, `backend/tests/integration/test_documents.py` | `pytest -o addopts="" -q` → 83 passed (5 test dokumen); `ruff` OK; `mypy` OK | Upload multipart idempotent (replay 200 dokumen sama, payload beda 409); validasi MIME/size/empty 422 (INV-29); list `{data,meta}`; download stream terautentikasi + audit download/view; update metadata; deactivate command tanpa DELETE (OD-20); cross-tenant/company 404; permission 403 per endpoint |
+| S-3 | DONE | `backend/app/modules/documents/{service,router}.py`, `backend/app/main.py`, `backend/tests/integration/test_documents.py` | `pytest -o addopts="" -q` → 83 passed (5 test dokumen); `ruff` OK; `mypy` OK | Upload multipart idempotent (replay 200 dokumen sama, payload beda 409); validasi MIME/size/empty 422 (INV-29); list `{data,meta}`; download stream terautentikasi + audit download/view; update metadata; deactivate command tanpa DELETE (OD-20); cross-tenant/company 404 termasuk `deactivate`; permission 403 create/download/update/admin, dan list/detail/versions dilengkapi di §13 (R2-01) |
 | S-4 | DONE | `infra/compose/docker-compose.dev.yml` (volume `kerjai_documents`), `.env.example`, `docs/api/openapi-r0.json` (54 path), `docs/api/README.md`, `docs/data-dictionary/README.md` | `docker compose config --quiet` OK; OpenAPI 54 path berisi endpoint documents; `pytest` 83 passed | Tanpa dependency baru (stdlib); volume persistent ARD §9.1; config placeholder Q10 terdokumentasi |
 | SP-1 | DONE | S-1..S-4 | Semua suite lokal hijau (83 tests, ruff, mypy, migration naik/turun, compose config) | Lane Aman boleh dimulai |
 | A-1 | DONE | `frontend/lib/{types,i18n}.ts`, `frontend/lib/mocks/handlers.ts` | Vitest total frontend → 20 passed; `eslint` OK; `tsc` OK | Kontrak dokumen + MSW handlers (upload/list/detail/versions/download/patch/deactivate); i18n `documents.*` + `nav.documents`; tanpa logika bisnis di client |
@@ -201,3 +201,31 @@ Aturan docs/06 §4: test negatif per endpoint (permission/cross-tenant/state inv
 1. **Streaming vs bounded in-memory:** adapter `LocalDiskStorage.save(stream)` tetap menulis streaming ke disk, tetapi router membaca upload ke memori terbatas `max_upload_bytes + 1` (bukan streaming penuh seperti kalimat plan S-2) agar checksum/idempotency hash bisa dihitung sebelum menyimpan. Memori dibatasi oleh config (bukan unbounded). Streaming penuh dapat dipertimbangkan setelah nilai Q10 produksi ditetapkan.
 2. **Validasi tipe file:** magic-byte diterapkan untuk PDF/PNG/JPEG; format `text/plain`/`text/csv` mengandalkan allowlist header Content-Type (risiko residual dicatat; FR-090 AC-2).
 3. **Deactivate hanya via command & tanpa DELETE/purge** (OD-20 tetap OPEN); **classification metadata saja** (OD-21 tetap OPEN); **malware engine absen** (FR-090 AC-3 "bila tersedia" → 503 fail-closed bila flag diaktifkan).
+
+## 13. Review Round 2 — Fix Log (verdict BLOCK → perbaikan)
+
+| Finding | Severity | Status | Perbaikan | Bukti |
+|---|---|---|---|---|
+| R2-01 test negatif per endpoint belum lengkap / klaim log overclaim | MEDIUM (blocking) | FIXED | Tambah test: tanpa `document.view` → 403 untuk list/detail/versions; lintas workspace & lintas company → 404 untuk download/versions/PATCH/deactivate; klaim execution log S-3 dikoreksi | `test_documents.py::test_permission_denied_view_endpoints_and_cross_tenant_all_routes`; `01-plan.md` §11 S-3 |
+| R2-02 validasi whitespace PATCH name & deactivate reason | MEDIUM (blocking) | FIXED | `PATCH name` di-strip dan ditolak 422 jika kosong; `deactivate reason` di-strip dan ditolak 422 jika kosong; test | `service.py`; `test_documents.py::test_whitespace_and_length_validation` |
+| R2-03 panjang field upload tidak divalidasi | MEDIUM (blocking) | FIXED | Validasi service: `name` ≤255, `classification` ≤100, `Idempotency-Key` ≤128 → 422 `VALIDATION_FAILED` (aman untuk PostgreSQL); test | `service.py`; `test_documents.py::test_whitespace_and_length_validation` |
+| R2-04 download tidak streaming (deviasi plan belum tercatat) | MEDIUM (blocking) | FIXED | Service mengembalikan `BinaryIO` handle; router memakai `StreamingResponse` dengan generator chunk 64KB + `finally close()`; header checksum tetap; test download + e2e isi file & checksum | `service.py`; `router.py`; `r0-documents.spec.ts` |
+| R2-05 state frontend/e2e kurang | LOW | FIXED | Vitest tambah empty state & error state; e2e verifikasi isi file terunduh + header `X-Checksum-SHA256` | `DocumentsView.test.tsx`; `r0-documents.spec.ts` |
+| R2-06 Q10 tidak masuk production guard | LOW | FIXED | `PRODUCTION_REQUIRED_ENV` mencakup `KERJAI_DOCUMENT_STORAGE_ROOT`, `KERJAI_MAX_UPLOAD_BYTES`, `KERJAI_ALLOWED_UPLOAD_MIMES`; test production guard diperluas | `core/config.py`; `test_config_and_errors.py` |
+| R2-07 409 `IDEMPOTENCY_CONFLICT` tanpa referensi | LOW | FIXED | `details` menyertakan `existing_document_id` pada konflik (juga jalur race) | `service.py` |
+| R2-08 OpenAPI tidak mendokumentasikan 200 replay | LOW | FIXED | Route upload mendeklarasikan respons `200` (model `DocumentRead`); snapshot diregenerasi (`200/201/422`) | `router.py`; `docs/api/openapi-r0.json` |
+| R2-09 MSW role mock belum sinkron document.* | LOW | FIXED | `demoRoles` finance/sales/purchasing/warehouse/operations/auditor ditambah permission dokumen sesuai seed skeleton; contract test role | `lib/mocks/handlers.ts`; `mocks-contract.test.ts` |
+| R2-10 tidak ada cap body multipart sebelum parsing | LOW | PARTIAL | `RequestBodyLimitMiddleware` menolak `Content-Length` > `max_upload_bytes + 1 MB` → 413 `PAYLOAD_TOO_LARGE`; test; residual: request chunked tanpa Content-Length mengandalkan bounded read handler + cap proxy produksi (dicatat) | `core/security.py`; `main.py`; `test_documents.py` |
+| R2-11 `If-Match` tidak ada pada PATCH | LOW | DEVIATION | Dicatat eksplisit di komentar route + plan ini; menunggu keputusan PO/task optimistic concurrency | `router.py`; §13 |
+
+### Verifikasi akhir Round 2 (lokal)
+
+- Backend: `pytest -o addopts="" -q` → **92 passed**; `ruff check .` OK; `mypy app` OK; OpenAPI snapshot 54 path (`POST /documents` respons `200/201/422`, header `Idempotency-Key` required).
+- Frontend: `npm run lint` OK; `npm run typecheck` OK; `npx vitest run` → **24 passed**; `npm run build` OK; `npx playwright test` → **5 passed**.
+
+### DEVIATION / residual yang tetap tercatat
+
+1. Upload memakai bounded in-memory read (`max_upload_bytes + 1`) — bukan streaming penuh; checksum dihitung dari data terbatas ini. Download kini streaming.
+2. `PATCH /api/v1/documents/{id}` belum mendukung `If-Match` optimistic concurrency (R2-11).
+3. Request chunked tanpa `Content-Length` belum dibatasi middleware (R2-10); batas ingress produksi (reverse proxy) tetap diperlukan; handler tetap bounded read.
+4. Validasi tipe file memakai allowlist header + magic-byte untuk PDF/PNG/JPEG; `text/plain`/`text/csv` mengandalkan allowlist header.

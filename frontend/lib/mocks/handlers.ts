@@ -52,15 +52,57 @@ const ownerPermissions = [
   "document.export",
 ];
 
-const demoRoles = [
+export const demoRoles = [
   { code: "owner", name: "Owner", permissions: ownerPermissions },
   { code: "admin", name: "Admin", permissions: ownerPermissions.filter((p) => !p.endsWith(".post")) },
-  { code: "finance", name: "Finance", permissions: ["master_data.view", "audit.view"] },
-  { code: "sales", name: "Sales", permissions: ["master_data.view", "master_data.create", "master_data.update"] },
-  { code: "purchasing", name: "Purchasing", permissions: ["master_data.view", "master_data.create", "master_data.update"] },
-  { code: "warehouse", name: "Warehouse", permissions: ["master_data.view", "master_data.update"] },
-  { code: "operations", name: "Operations", permissions: ["master_data.view", "audit.view"] },
-  { code: "auditor", name: "Auditor", permissions: ["master_data.view", "audit.view", "audit.export"] },
+  {
+    code: "finance",
+    name: "Finance",
+    permissions: ["master_data.view", "audit.view", "document.view", "document.create"],
+  },
+  {
+    code: "sales",
+    name: "Sales",
+    permissions: [
+      "master_data.view",
+      "master_data.create",
+      "master_data.update",
+      "document.view",
+      "document.create",
+    ],
+  },
+  {
+    code: "purchasing",
+    name: "Purchasing",
+    permissions: [
+      "master_data.view",
+      "master_data.create",
+      "master_data.update",
+      "document.view",
+      "document.create",
+    ],
+  },
+  {
+    code: "warehouse",
+    name: "Warehouse",
+    permissions: ["master_data.view", "master_data.update", "document.view"],
+  },
+  {
+    code: "operations",
+    name: "Operations",
+    permissions: ["master_data.view", "audit.view", "document.view"],
+  },
+  {
+    code: "auditor",
+    name: "Auditor",
+    permissions: [
+      "master_data.view",
+      "audit.view",
+      "audit.export",
+      "document.view",
+      "document.export",
+    ],
+  },
 ];
 
 const demoCompany = {

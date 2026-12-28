@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handlers, demoMe } from "@/lib/mocks/handlers";
+import { demoMe, demoRoles, handlers } from "@/lib/mocks/handlers";
 
 describe("MSW handlers follow the draft API contract", () => {
   it("registers handlers for all R0 endpoint families", () => {
@@ -15,5 +15,13 @@ describe("MSW handlers follow the draft API contract", () => {
     expect(me.permissions).toContain("document.create");
     expect(me.permissions).toContain("document.admin");
     expect(typeof me.csrf_token).toBe("string");
+  });
+
+  it("mock roles mirror document permission skeleton (R2-09)", () => {
+    const byCode = Object.fromEntries(demoRoles.map((r) => [r.code, r.permissions]));
+    expect(byCode.sales).toContain("document.create");
+    expect(byCode.operations).toContain("document.view");
+    expect(byCode.operations).not.toContain("document.create");
+    expect(byCode.auditor).toContain("document.export");
   });
 });

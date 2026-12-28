@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 const API = "http://127.0.0.1:8000/api/v1";
@@ -51,6 +53,16 @@ test("documents storage: upload, detail/version, download, deactivate", async ({
     row.getByRole("link", { name: "Unduh" }).click(),
   ]);
   expect(download.suggestedFilename()).toBeTruthy();
+  const downloadedPath = await download.path();
+  expect(downloadedPath).toBeTruthy();
+  expect(fs.readFileSync(downloadedPath as string, "utf8")).toBe("hello e2e");
+  const listResp = await page.request.get(`${API}/documents`);
+  const docs = (await listResp.json()).data as { id: string }[];
+  const uploadedId = docs[0].id;
+  const apiDownload = await page.request.get(`${API}/documents/${uploadedId}/download`);
+  expect(apiDownload.headers()["x-checksum-sha256"]).toBe(
+    crypto.createHash("sha256").update("hello e2e").digest("hex"),
+  );
 
   page.once("dialog", (dialog) => dialog.accept("tidak dipakai lagi"));
   await row.getByRole("button", { name: "Nonaktifkan" }).click();

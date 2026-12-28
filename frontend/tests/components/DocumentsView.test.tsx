@@ -109,6 +109,49 @@ describe("DocumentsView (SCR-DOCLIB-01)", () => {
     expect(screen.getByText("Anda tidak memiliki izin untuk aksi ini.")).toBeInTheDocument();
   });
 
+  it("shows empty state when there are no documents (R2-05)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/auth/me")) return Promise.resolve(jsonResponse(me(["document.view"])));
+        return Promise.resolve(
+          jsonResponse({
+            data: [],
+            meta: { page: 1, page_size: 100, total: 0, filters_applied: {} },
+          }),
+        );
+      }),
+    );
+    renderView();
+    expect(await screen.findByText("Belum ada dokumen.")).toBeInTheDocument();
+  });
+
+  it("shows error state when list request fails (R2-05)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/auth/me")) return Promise.resolve(jsonResponse(me(["document.view"])));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: {
+                code: "INTERNAL_ERROR",
+                message: "Terjadi kesalahan pada server.",
+                details: [],
+                correlation_id: "c",
+              },
+            }),
+            { status: 500, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }),
+    );
+    renderView();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Terjadi kesalahan.");
+  });
+
   it("shows permission state without document.view (F#13)", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
