@@ -36,10 +36,23 @@ def generate_key() -> str:
 
 
 def write_key_file(path: Path) -> Path:
-    """Write a new backup encryption key file (0600 best effort)."""
+    """Create a NEW backup key file atomically with 0600 mode; never overwrites."""
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(generate_key() + "\n", encoding="ascii")
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise BackupError(
+            "File key enkripsi backup sudah ada; file tidak ditimpa."
+        ) from None
+    except OSError:
+        raise BackupError("File key enkripsi backup tidak dapat dibuat.") from None
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as handle:
+            handle.write(generate_key() + "\n")
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise BackupError("File key enkripsi backup tidak dapat dibuat.") from None
     try:
         os.chmod(path, 0o600)
     except OSError:

@@ -34,6 +34,6 @@ class BackupRunRead(BaseModel):
 class BackupStatusRead(BaseModel):
     last_backup: BackupRunRead | None
     last_restore_drill: BackupRunRead | None
-    # Without RPO targets (OD-08) formula: VERIFIED->OK; FAILED->DEGRADED;
-    # no run->NOT_CONFIGURED.
+    # Without RPO targets (OD-08) formula: VERIFIED+ENCRYPTED->OK;
+    # FAILED/other->DEGRADED; no run->NOT_CONFIGURED.
     backup_component_status: str

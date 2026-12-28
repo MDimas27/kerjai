@@ -452,6 +452,8 @@ export const handlers = [
         ...demoBackupRun,
         id: "00000000-0000-0000-0000-000000000953",
         kind: "RESTORE_DRILL",
+        encryption_status: "NONE",
+        encryption_algorithm: null,
         verification_detail:
           "Restore drill terisolasi lulus (arsip terenkripsi didekripsi).",
         result_summary: {

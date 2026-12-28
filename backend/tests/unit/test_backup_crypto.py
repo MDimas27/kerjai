@@ -107,3 +107,11 @@ def test_unconfigured_or_unknown_algorithm_helpers(tmp_path: Path) -> None:
     assert crypto.resolve_algorithm("aes_256_gcm") == "aes-256-gcm"
     with pytest.raises(archive.BackupError):
         crypto.resolve_algorithm("rot13")
+
+def test_write_key_file_refuses_overwrite(tmp_path: Path) -> None:
+    key_path = crypto.write_key_file(tmp_path / "k" / "key.txt")
+    original = key_path.read_text(encoding="ascii")
+    with pytest.raises(archive.BackupError) as exc:
+        crypto.write_key_file(key_path)
+    assert "sudah ada" in exc.value.safe_message
+    assert key_path.read_text(encoding="ascii") == original

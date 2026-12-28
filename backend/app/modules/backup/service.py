@@ -294,9 +294,15 @@ def run_backup(
                         raise archive.BackupError(
                             "Verifikasi backup terenkripsi gagal."
                         )
-                except Exception as exc:
+                    # Plaintext archive never stays at rest after successful
+                    # encryption (FR-102 AC-1; INV-28); failure here aborts run.
                     plain_path.unlink(missing_ok=True)
-                    enc_path.unlink(missing_ok=True)
+                except Exception as exc:
+                    for leftover in (plain_path, enc_path):
+                        try:
+                            leftover.unlink(missing_ok=True)
+                        except OSError:
+                            pass
                     run.storage_location = None
                     _finish(
                         run,
@@ -307,9 +313,6 @@ def run_backup(
                         error_summary=_error_text(exc),
                     )
                 else:
-                    # Plaintext archive never stays at rest after successful
-                    # encryption (FR-102 AC-1; INV-28).
-                    plain_path.unlink(missing_ok=True)
                     run.storage_location = enc_path.name
                     run.size_bytes = enc_size
                     run.checksum_sha256 = enc_checksum
@@ -404,16 +407,22 @@ def run_restore_drill(
         expected_plain: str | None = None
         if isinstance(backup.result_summary, dict):
             candidate = backup.result_summary.get("archive_checksum_sha256")
-            if isinstance(candidate, str):
+            if isinstance(candidate, str) and candidate:
                 expected_plain = candidate
         try:
             if not archive_path.is_file():
                 raise archive.BackupError("Arsip backup terenkripsi tidak ditemukan.")
-            if backup.checksum_sha256 and (
-                archive.sha256_file(archive_path) != backup.checksum_sha256
-            ):
+            if not backup.checksum_sha256:
+                raise archive.BackupError(
+                    "Checksum arsip backup terenkripsi tidak tersedia."
+                )
+            if archive.sha256_file(archive_path) != backup.checksum_sha256:
                 raise archive.BackupError(
                     "Checksum arsip backup terenkripsi tidak cocok."
+                )
+            if not expected_plain:
+                raise archive.BackupError(
+                    "Checksum arsip backup tidak tersedia untuk restore drill."
                 )
             if not key_path_str:
                 raise archive.BackupError(

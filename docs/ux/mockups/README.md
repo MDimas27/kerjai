@@ -42,7 +42,7 @@ Aturan file:
 | SCR-AUD-01 | Audit & Security Logs | — | — | TANPA MOCKUP | 2026-12-28 | Masking sensitive field (INV-27) |
 | SCR-DOCLIB-01 | Document Library & Transaction Attachments | — | — | TANPA MOCKUP | 2026-12-29 | R0 storage: upload/download/deactivate; upload rules INV-29; attachment transaksi R1 |
 | SCR-HEALTH-01 | System Health | — | — | TANPA MOCKUP | 2026-12-29 | FR-101: 8 komponen; komponen belum ada = NOT_CONFIGURED (INV-33) |
-| SCR-BACKUP-01 | Backup & Restore | — | — | TANPA MOCKUP | 2026-12-29 | FR-102; US-072; restore drill terisolasi; enkripsi OQ1 BLOCKED (fail-closed) |
+| SCR-BACKUP-01 | Backup & Restore | — | — | TANPA MOCKUP | 2026-12-29 | FR-102; US-072; restore drill terisolasi; enkripsi AES-256-GCM + key recovery (ADR-014; OQ1 Opsi (a)); default fail-closed bila belum dikonfigurasi |
 
 Status:
 - `SIAP` — snapshot tersimpan, siap dipakai sebagai referensi stage UI.

@@ -6,10 +6,12 @@ import { defineConfig } from "@playwright/test";
 const backendDir = path.resolve(__dirname, "../backend");
 const frontendDir = __dirname;
 // FR-102 AC-1/AC-5; ADR-014: e2e backend runs with encryption configured.
-// Key file lives outside backup_root; both paths are cleaned up after e2e runs.
+// Key file lives outside backup_root; cleanup is scoped to e2e paths only
+// (never touch dev data/documents or data/backups) + global-teardown.ts.
 const backupRoot = path.join(backendDir, "data", "e2e-backups");
 const backupKeyPath = path.join(backendDir, "data", "e2e-backup.key");
-fs.rmSync(path.join(backendDir, "data"), { recursive: true, force: true });
+fs.rmSync(backupRoot, { recursive: true, force: true });
+fs.rmSync(backupKeyPath, { force: true });
 fs.mkdirSync(backupRoot, { recursive: true });
 fs.writeFileSync(backupKeyPath, `${randomBytes(32).toString("hex")}\n`, {
   encoding: "ascii",
@@ -27,6 +29,7 @@ const databaseUrl =
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  globalTeardown: "./tests/e2e/global-teardown.ts",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   use: {

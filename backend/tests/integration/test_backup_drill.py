@@ -131,3 +131,53 @@ def test_restore_drill_passes_with_synthetic_verified_encrypted_backup(
     assert {"restore_drill", "decrypt"} <= actions
     # live documents untouched
     assert (tmp_path / "docs" / "drill-doc.txt").read_bytes() == b"drill-doc"
+
+
+def test_restore_drill_requires_checksums_on_backup_row(
+    db_session: Session, override_settings, tmp_path: Path
+) -> None:
+    from app.modules.backup import archive
+
+    _env(tmp_path, override_settings)
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    dummy = backup_root / "dummy.enc"
+    dummy.write_bytes(b"dummy-encrypted-file")
+
+    db_session.add(
+        BackupRun(
+            kind=KIND_BACKUP,
+            status=STATUS_VERIFIED,
+            started_at=utcnow(),
+            encryption_status=ENCRYPTION_ENCRYPTED,
+            encryption_algorithm="aes-256-gcm",
+            verification_status="PASSED",
+            storage_location=dummy.name,
+            checksum_sha256=None,
+            result_summary={"archive_checksum_sha256": "a" * 64},
+        )
+    )
+    db_session.commit()
+    run1, _ = service.run_restore_drill(db_session, _scope(), idempotency_key="no-enc-cs")
+    assert run1.status == "FAILED"
+    assert run1.error_summary == "Checksum arsip backup terenkripsi tidak tersedia."
+
+    from app.core.models_base import utcnow as _utcnow
+
+    db_session.add(
+        BackupRun(
+            kind=KIND_BACKUP,
+            status=STATUS_VERIFIED,
+            started_at=_utcnow(),
+            encryption_status=ENCRYPTION_ENCRYPTED,
+            encryption_algorithm="aes-256-gcm",
+            verification_status="PASSED",
+            storage_location=dummy.name,
+            checksum_sha256=archive.sha256_file(dummy),
+            result_summary=None,
+        )
+    )
+    db_session.commit()
+    run2, _ = service.run_restore_drill(db_session, _scope(), idempotency_key="no-plain-cs")
+    assert run2.status == "FAILED"
+    assert run2.error_summary == "Checksum arsip backup tidak tersedia untuk restore drill."
