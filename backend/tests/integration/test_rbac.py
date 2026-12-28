@@ -238,7 +238,16 @@ def test_cross_tenant_role_assignment_denied(
         headers={"X-CSRF-Token": owner_csrf},
     )
     assert resp.status_code == 404
-    assert uuid.UUID(other_ws.id.hex if hasattr(other_ws.id, "hex") else str(other_ws.id))
+    from app.modules.identity.models import RoleAssignment
+
+    assert (
+        db_session.execute(
+            select(RoleAssignment).where(RoleAssignment.user_id == other_user.id)
+        )
+        .scalars()
+        .all()
+        == []
+    )
 
 def test_assign_role_records_reason(override_settings, client_factory, db_session: Session) -> None:
     override_settings(**BOOT)

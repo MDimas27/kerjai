@@ -43,7 +43,7 @@ class CurrencyCreate(CodeNameCreate):
     @classmethod
     def _currency(cls, v: str) -> str:
         try:
-            return validate_currency(v.upper())
+            return validate_currency(v.strip().upper())
         except MoneyError as exc:
             raise ValueError(str(exc)) from exc
 

@@ -99,7 +99,7 @@ export const messages: Record<string, string> = {
   "master.previewValid": "Valid",
   "master.previewError": "Error",
   "master.rowCreated": "baris dibuat",
-  "master.costingNote": "Field costing belum di aktifkan (menunggu OD-02).",
+  "master.costingNote": "Field costing belum diaktifkan (menunggu OD-02).",
   "master.taxNote": "Kode pajak hanya referensi data; perhitungan pajak menunggu OD-03.",
 
   "audit.title": "Audit & Security Logs",

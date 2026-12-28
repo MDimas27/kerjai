@@ -58,6 +58,11 @@ def _memberships_payload(db: Session, user: User) -> list[MembershipRead]:
     for m in MembershipRepository(db).list_active_for_user(user.id):
         ws = ws_repo.get(m.workspace_id)
         co = co_repo.get(m.workspace_id, m.company_id) if m.company_id else None
+        # N-3: only expose memberships whose workspace/company are active.
+        if ws is None or ws.status != "ACTIVE":
+            continue
+        if m.company_id is not None and (co is None or co.status != "ACTIVE"):
+            continue
         out.append(
             MembershipRead(
                 workspace_id=m.workspace_id,
