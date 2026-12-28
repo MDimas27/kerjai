@@ -165,9 +165,9 @@ Aturan docs/06 §4: test negatif per endpoint (permission/cross-tenant/state inv
 |---|---|---|---|---|
 | S-1 | DONE | `backend/app/core/config.py`, `backend/app/modules/identity/permission_registry.py`, `backend/migrations/versions/0008_documents.py`, `backend/tests/unit/test_permission_registry.py`, `backend/tests/integration/test_migration_schema.py` | `pytest -o addopts="" -q` → 75 passed; `ruff` OK; `mypy` OK; `alembic upgrade/downgrade/upgrade` OK (0001..0008) | Resource `document` + seed role skeleton (`TODO-DECISION(Q9)`); config doc storage/max upload/MIME placeholder (`TODO-DECISION(Q10)`); kolom seam OD-20/OD-21; malware_scan_status seam; migration smoke cek tabel documents |
 | S-2 | DONE | `backend/app/modules/documents/{__init__,storage,models,schemas,repository}.py`, `backend/app/models_registry.py`, `backend/tests/unit/test_documents_storage.py` | `pytest -o addopts="" -q` → 78 passed; `ruff` OK; `mypy` OK | Adapter LocalDiskStorage + protocol; key UUID server-side + traversal guard + SHA-256; model/schema/repo scope-aware; `storage_key` tidak diekspos di schema |
-| S-3 | PENDING | — | — | — |
-| S-4 | PENDING | — | — | — |
-| SP-1 | PENDING | — | — | — |
+| S-3 | DONE | `backend/app/modules/documents/{service,router}.py`, `backend/app/main.py`, `backend/tests/integration/test_documents.py` | `pytest -o addopts="" -q` → 83 passed (5 test dokumen); `ruff` OK; `mypy` OK | Upload multipart idempotent (replay 200 dokumen sama, payload beda 409); validasi MIME/size/empty 422 (INV-29); list `{data,meta}`; download stream terautentikasi + audit download/view; update metadata; deactivate command tanpa DELETE (OD-20); cross-tenant/company 404; permission 403 per endpoint |
+| S-4 | DONE | `infra/compose/docker-compose.dev.yml` (volume `kerjai_documents`), `.env.example`, `docs/api/openapi-r0.json` (54 path), `docs/api/README.md`, `docs/data-dictionary/README.md` | `docker compose config --quiet` OK; OpenAPI 54 path berisi endpoint documents; `pytest` 83 passed | Tanpa dependency baru (stdlib); volume persistent ARD §9.1; config placeholder Q10 terdokumentasi |
+| SP-1 | DONE | S-1..S-4 | Semua suite lokal hijau (83 tests, ruff, mypy, migration naik/turun, compose config) | Lane Aman boleh dimulai |
 | A-1 | PENDING | — | — | — |
 | A-2 | PENDING | — | — | — |
 | A-3 | PENDING | — | — | — |
