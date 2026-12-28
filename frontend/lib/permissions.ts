@@ -15,6 +15,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/settings/audit", labelKey: "nav.audit", permission: "audit.view" },
   { href: "/documents", labelKey: "nav.documents", permission: "document.view" },
   { href: "/settings/system-health", labelKey: "nav.systemHealth", permission: "system.view" },
+  { href: "/settings/backup", labelKey: "nav.backup", permission: "backup.view" },
 ];
 
 export function can(permissions: readonly string[], code: string): boolean {

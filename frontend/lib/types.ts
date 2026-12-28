@@ -150,6 +150,35 @@ export type DiagnosticSnapshot = HealthReport & {
   config: Record<string, unknown>;
 };
 
+export type BackupKind = "BACKUP" | "RESTORE_DRILL";
+export type BackupRunStatus = "RUNNING" | "VERIFIED" | "FAILED";
+
+export type BackupRun = {
+  id: string;
+  kind: BackupKind;
+  status: BackupRunStatus;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  size_bytes: number | null;
+  checksum_sha256: string | null;
+  encryption_status: string;
+  encryption_algorithm: string | null;
+  storage_location: string | null;
+  verification_status: string;
+  verification_detail: string | null;
+  error_summary: string | null;
+  result_summary: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BackupStatus = {
+  last_backup: BackupRun | null;
+  last_restore_drill: BackupRun | null;
+  backup_component_status: string;
+};
+
 export type AuditEvent = {
   id: string;
   actor: string;

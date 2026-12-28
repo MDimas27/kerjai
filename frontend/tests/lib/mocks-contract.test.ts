@@ -16,6 +16,8 @@ describe("MSW handlers follow the draft API contract", () => {
     expect(me.permissions).toContain("document.admin");
     expect(me.permissions).toContain("system.view");
     expect(me.permissions).toContain("system.export");
+    expect(me.permissions).toContain("backup.view");
+    expect(me.permissions).toContain("backup.run");
     expect(typeof me.csrf_token).toBe("string");
   });
 

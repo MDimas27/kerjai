@@ -10,6 +10,7 @@ export const messages: Record<string, string> = {
   "nav.audit": "Audit & Keamanan",
   "nav.documents": "Dokumen",
   "nav.systemHealth": "System Health",
+  "nav.backup": "Backup & Restore",
   "nav.logout": "Keluar",
   "nav.singleCompanyNote": "Mode single company (struktur siap ekspansi).",
 
@@ -153,6 +154,29 @@ export const messages: Record<string, string> = {
   "systemHealth.downloadDiagnostics": "Unduh Diagnostik",
   "systemHealth.note":
     "Komponen yang belum tersedia di stack R0 dilaporkan NOT_CONFIGURED (OD-07/08/09/18/23); diagnostik ter-redaksi tanpa secrets (INV-28).",
+
+  "backup.title": "Backup & Restore",
+  "backup.note":
+    "Enkripsi backup serta RPO/RTO menunggu keputusan PO (OQ1/OD-08). Tanpa enkripsi, backup gagal secara fail-closed dan tidak pernah dianggap berhasil.",
+  "backup.statusTitle": "Status Backup",
+  "backup.lastBackup": "Backup terakhir",
+  "backup.lastDrill": "Restore drill terakhir",
+  "backup.noBackupYet": "Belum ada backup.",
+  "backup.noDrillYet": "Belum ada restore drill.",
+  "backup.runsTitle": "Riwayat Backup & Restore",
+  "backup.runBackup": "Jalankan Backup",
+  "backup.runDrill": "Jalankan Restore Drill",
+  "backup.kindCol": "Jenis",
+  "backup.statusCol": "Status",
+  "backup.startedCol": "Mulai",
+  "backup.durationCol": "Durasi (ms)",
+  "backup.verificationCol": "Verifikasi",
+  "backup.encryptionCol": "Enkripsi",
+  "backup.errorCol": "Keterangan",
+  "backup.empty": "Belum ada riwayat backup.",
+  "backup.confirmBackup": "Jalankan backup sekarang?",
+  "backup.confirmDrill": "Jalankan restore drill terisolasi sekarang?",
+  "backup.triggered": "Aksi backup selesai diproses.",
 
   "security.uiHidingNotControl":
     "Menu yang disembunyikan bukan kontrol keamanan; server memvalidasi izin pada setiap permintaan.",

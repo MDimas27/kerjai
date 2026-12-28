@@ -16,6 +16,7 @@ describe("permission-aware navigation (INV-26)", () => {
     expect(visibleNav(["system.view"]).map((i) => i.href)).toEqual([
       "/settings/system-health",
     ]);
+    expect(visibleNav(["backup.view"]).map((i) => i.href)).toEqual(["/settings/backup"]);
     expect(visibleNav([])).toEqual([]);
     expect(can(["master_data.view"], "master_data.view")).toBe(true);
     expect(can(["master_data.view"], "master_data.create")).toBe(false);

@@ -52,6 +52,8 @@ const ownerPermissions = [
   "document.export",
   "system.view",
   "system.export",
+  "backup.view",
+  "backup.run",
 ];
 
 export const demoRoles = [
@@ -175,6 +177,27 @@ const demoDocumentVersion = {
   mime_type: "text/plain",
   created_by: demoUser.id,
   created_at: now,
+};
+
+const demoBackupRun = {
+  id: "00000000-0000-0000-0000-000000000951",
+  kind: "BACKUP",
+  status: "FAILED",
+  started_at: now,
+  finished_at: now,
+  duration_ms: 12,
+  size_bytes: 1024,
+  checksum_sha256: "b".repeat(64),
+  encryption_status: "NONE",
+  encryption_algorithm: null,
+  storage_location: "backup-demo.tar.gz",
+  verification_status: "FAILED",
+  verification_detail: "Verifikasi tidak dijalankan karena backup belum terenkripsi.",
+  error_summary:
+    "Enkripsi backup belum dikonfigurasi (TODO-DECISION(OQ1)); backup tidak dianggap berhasil.",
+  result_summary: null,
+  created_at: now,
+  updated_at: now,
 };
 
 const demoHealth = {
@@ -393,6 +416,41 @@ export const handlers = [
   }),
   http.post("/api/v1/documents/:id/deactivate", () =>
     HttpResponse.json({ ...demoDocument, status: "INACTIVE" }),
+  ),
+
+  http.get("/api/v1/backup/status", () =>
+    HttpResponse.json({
+      last_backup: demoBackupRun,
+      last_restore_drill: null,
+      backup_component_status: "DEGRADED",
+    }),
+  ),
+  http.get("/api/v1/backup/runs", () =>
+    HttpResponse.json({
+      data: [demoBackupRun],
+      meta: { page: 1, page_size: 25, total: 1, filters_applied: {}, as_of: now },
+    }),
+  ),
+  http.post("/api/v1/backup/runs", () =>
+    HttpResponse.json(
+      {
+        ...demoBackupRun,
+        id: "00000000-0000-0000-0000-000000000952",
+      },
+      { status: 201 },
+    ),
+  ),
+  http.post("/api/v1/backup/restore-drill", () =>
+    HttpResponse.json(
+      {
+        ...demoBackupRun,
+        id: "00000000-0000-0000-0000-000000000953",
+        kind: "RESTORE_DRILL",
+        error_summary:
+          "Belum ada backup terverifikasi+terenkripsi (enkripsi pending — TODO-DECISION(OQ1)).",
+      },
+      { status: 201 },
+    ),
   ),
 
   http.get("/api/v1/system/health", () => HttpResponse.json(demoHealth)),
