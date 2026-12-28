@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.orm import Session
@@ -35,8 +35,8 @@ def get_backup_status(
 def list_backup_runs(
     db: DbSession,
     scope: Annotated[TenantScope, Depends(_guard("backup.view"))],
-    kind: str | None = None,
-    status: str | None = None,
+    kind: Literal["BACKUP", "RESTORE_DRILL"] | None = None,
+    status: Literal["RUNNING", "VERIFIED", "FAILED"] | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
 ) -> dict[str, Any]:

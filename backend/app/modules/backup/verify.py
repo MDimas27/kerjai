@@ -9,9 +9,22 @@ from __future__ import annotations
 import hashlib
 import json
 import tarfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import IO
 
 from app.modules.backup.archive import BackupError, sha256_file
+
+
+def _is_safe_member_name(name: str) -> bool:
+    pure = PurePosixPath(name)
+    return not pure.is_absolute() and ".." not in pure.parts and "\\" not in name
+
+
+def _sha256_stream(handle: IO[bytes]) -> str:
+    digest = hashlib.sha256()
+    while chunk := handle.read(1024 * 1024):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
 def verify_archive(archive_path: Path, expected_checksum: str | None) -> tuple[bool, str]:
@@ -35,19 +48,22 @@ def verify_archive(archive_path: Path, expected_checksum: str | None) -> tuple[b
             if not isinstance(db_info, dict):
                 return False, "Informasi database pada manifest tidak valid."
             db_entry = db_info.get("file")
-            if not isinstance(db_entry, str) or not db_entry:
+            if (
+                not isinstance(db_entry, str)
+                or not db_entry
+                or not _is_safe_member_name(db_entry)
+            ):
                 return False, "Dump database tidak ditemukan di arsip."
             db_member_name = f"database/{db_entry}"
             if db_member_name not in names:
                 return False, "Dump database tidak ditemukan di arsip."
+            expected_db_checksum = db_info.get("checksum_sha256")
+            if not isinstance(expected_db_checksum, str) or not expected_db_checksum:
+                return False, "Checksum dump database tidak tersedia di manifest."
             db_member = tar.extractfile(db_member_name)
             if db_member is None:
                 return False, "Dump database tidak dapat dibaca."
-            db_bytes = db_member.read()
-            expected_db_checksum = db_info.get("checksum_sha256")
-            if expected_db_checksum and (
-                hashlib.sha256(db_bytes).hexdigest() != expected_db_checksum
-            ):
+            if _sha256_stream(db_member) != expected_db_checksum:
                 return False, "Checksum dump database tidak cocok."
             documents = manifest.get("documents")
             if not isinstance(documents, list):
@@ -57,15 +73,18 @@ def verify_archive(archive_path: Path, expected_checksum: str | None) -> tuple[b
                     return False, "Entri dokumen pada manifest tidak valid."
                 path = doc.get("path")
                 expected = doc.get("checksum_sha256")
-                if not isinstance(path, str) or not isinstance(expected, str):
+                if (
+                    not isinstance(path, str)
+                    or not isinstance(expected, str)
+                    or not _is_safe_member_name(path)
+                ):
                     return False, "Entri dokumen pada manifest tidak valid."
                 if path not in names:
                     return False, f"File dokumen tidak ditemukan di arsip: {path}"
                 member = tar.extractfile(path)
                 if member is None:
                     return False, f"File dokumen tidak dapat dibaca: {path}"
-                content = member.read()
-                if hashlib.sha256(content).hexdigest() != expected:
+                if _sha256_stream(member) != expected:
                     return False, f"Checksum dokumen tidak cocok: {path}"
     except Exception:
         return False, "Arsip backup rusak atau tidak dapat dibaca."

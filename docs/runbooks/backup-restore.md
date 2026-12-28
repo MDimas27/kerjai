@@ -31,7 +31,7 @@
 
 ## 3. Isi arsip
 
-- `manifest.json` — `format_version`, `created_at`, `app_version`, `alembic_head`, daftar dokumen + checksum SHA-256, `config_registry: "not_present"` (FR-070 belum diimplementasikan — seam).
+- `manifest.json` — `format_version`, `created_at`, `app_version`, `alembic_head`, `database: {file, engine, size_bytes, checksum_sha256}`, daftar dokumen + checksum SHA-256, `config_registry: "not_present"` (FR-070 belum diimplementasikan — seam).
 - `database/database.sqlite` (dev/test) atau `database/database.dump` (PostgreSQL via `pg_dump` — OQ2 tooling; gagal ter-redaksi bila `pg_dump` tidak tersedia).
 - `documents/…` — salinan file dari root dokumen (FR-090; FR-102 AC-5).
 - Checksum SHA-256 arsip disimpan di `backup_run.checksum_sha256` dan `size_bytes` aktual.
@@ -47,7 +47,7 @@
 - API: `POST /api/v1/backup/restore-drill` (`Idempotency-Key` wajib) — atau tombol **Jalankan Restore Drill** di UI.
 - Prasyarat: ada backup `VERIFIED` + `ENCRYPTED` (saat ini belum ada karena OQ1) → drill berstatus `FAILED` dengan pesan ter-redaksi.
 - Drill mengekstrak arsip ke direktori **sementara terisolasi**, memvalidasi path aman (`filter="data"`), manifest, checksum dump database, checksum dokumen, lalu memvalidasi database hasil ekstrak secara nyata: SQLite → `PRAGMA integrity_check` (mode read-only); PostgreSQL → `pg_restore --list` terhadap dump. Direktori temp dihapus setelah drill. **Tidak** menyentuh database/dokumen live.
-- Hasil drill (`duration_ms` aktual, `result_summary`: database_restored, documents_restored, integrity) disimpan di `backup_run` (`kind=RESTORE_DRILL`) + audit `restore_drill`.
+- Hasil drill (`duration_ms` aktual, `result_summary`: `database_restored`, `database_validation` (`sqlite_integrity_ok`/`pg_restore_list_ok`), `documents_restored`, `integrity`, `isolated_environment`) disimpan di `backup_run` (`kind=RESTORE_DRILL`) + audit `restore_drill`.
 
 ## 6. Restore in-place (operator — bukan API; OQ8)
 

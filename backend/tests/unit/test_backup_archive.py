@@ -107,7 +107,8 @@ def test_postgres_dump_keeps_password_out_of_argv(tmp_path: Path, monkeypatch) -
     assert "supersecret" not in joined
     assert "--no-password" in cmd
     assert "user" not in joined
-    assert "kerjai@db:5432/kerjai" in joined
+    assert joined.endswith("postgresql://kerjai@db:5432/kerjai")
+    assert "postgresql+psycopg://" not in joined
     env = captured["env"]
     assert isinstance(env, dict)
     assert env.get("PGPASSWORD") == "supersecret"

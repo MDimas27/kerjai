@@ -76,8 +76,11 @@ class PostgresDumpBackupSource:
         # F-02: never pass credentials in argv; use PGPASSWORD env and a
         # password-less URL (INV-28).
         password = url.password
+        # pg_dump (libpq) only understands postgresql:// / postgres://, not the
+        # SQLAlchemy dialect suffix (postgresql+psycopg://). Normalize scheme.
+        pg_drivername = "postgresql" if url.drivername.startswith("postgres") else url.drivername
         sanitized_url = URL.create(
-            drivername=url.drivername,
+            drivername=pg_drivername,
             username=url.username,
             password=None,
             host=url.host,

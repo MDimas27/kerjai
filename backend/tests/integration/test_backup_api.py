@@ -127,6 +127,9 @@ def test_backup_trigger_idempotency_status_list_and_audit(
     assert status_body["last_restore_drill"] is None
     assert status_body["backup_component_status"] == "DEGRADED"
 
+    invalid_filter = client.get("/api/v1/backup/runs?kind=UNKNOWN")
+    assert invalid_filter.status_code == 422
+
     listing = client.get("/api/v1/backup/runs?kind=BACKUP&status=FAILED")
     assert listing.status_code == 200
     assert listing.json()["meta"]["total"] == 1

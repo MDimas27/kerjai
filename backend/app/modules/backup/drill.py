@@ -15,10 +15,15 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app.modules.backup.archive import BackupError
+
+
+def _is_safe_relative(name: str) -> bool:
+    pure = PurePosixPath(name)
+    return not pure.is_absolute() and ".." not in pure.parts and "\\" not in name
 
 
 def _sha256(path: Path) -> str:
@@ -85,13 +90,15 @@ def restore_archive_isolated(archive_path: Path) -> dict[str, object]:
         if not isinstance(db_info, dict):
             raise BackupError("Informasi database manifest tidak valid.")
         db_name = db_info.get("file")
-        if not isinstance(db_name, str) or not db_name:
+        if not isinstance(db_name, str) or not db_name or not _is_safe_relative(db_name):
             raise BackupError("Database hasil restore drill tidak ditemukan.")
         db_path = tmp / "database" / db_name
         if not db_path.is_file():
             raise BackupError("Database hasil restore drill tidak ditemukan.")
         expected_db_checksum = db_info.get("checksum_sha256")
-        if expected_db_checksum and _sha256(db_path) != expected_db_checksum:
+        if not isinstance(expected_db_checksum, str) or not expected_db_checksum:
+            raise BackupError("Checksum dump database tidak tersedia di manifest.")
+        if _sha256(db_path) != expected_db_checksum:
             raise BackupError("Checksum dump database hasil restore drill tidak cocok.")
         documents = manifest.get("documents")
         if not isinstance(documents, list):
@@ -101,12 +108,15 @@ def restore_archive_isolated(archive_path: Path) -> dict[str, object]:
             if not isinstance(doc, dict):
                 raise BackupError("Entri dokumen manifest tidak valid.")
             doc_rel = doc.get("path")
-            if not isinstance(doc_rel, str):
+            if not isinstance(doc_rel, str) or not _is_safe_relative(doc_rel):
                 raise BackupError("Entri dokumen manifest tidak valid.")
             doc_path = tmp / doc_rel
             if not doc_path.is_file():
                 raise BackupError("Dokumen hasil restore drill tidak ditemukan.")
-            if _sha256(doc_path) != doc.get("checksum_sha256"):
+            expected_doc_checksum = doc.get("checksum_sha256")
+            if not isinstance(expected_doc_checksum, str):
+                raise BackupError("Entri dokumen manifest tidak valid.")
+            if _sha256(doc_path) != expected_doc_checksum:
                 raise BackupError("Integritas dokumen hasil restore drill gagal.")
             documents_restored += 1
         # F-01: actually validate the restored database dump.

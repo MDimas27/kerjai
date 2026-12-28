@@ -4102,6 +4102,10 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "BACKUP",
+                    "RESTORE_DRILL"
+                  ],
                   "type": "string"
                 },
                 {
@@ -4118,6 +4122,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "RUNNING",
+                    "VERIFIED",
+                    "FAILED"
+                  ],
                   "type": "string"
                 },
                 {

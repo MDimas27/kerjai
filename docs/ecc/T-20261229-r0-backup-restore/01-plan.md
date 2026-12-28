@@ -203,3 +203,14 @@ def decrypt_file(src: Path, key_path: Path, out_dir: Path) -> Path
 - **F-09 (LOW):** mock frontend `demoHealth` backup = `DEGRADED`, `alembic_head = 0009_backup_run`; contract test memeriksa payload backup + health.
 - **F-10 (LOW):** test 401 `POST /backup/restore-drill` ditambahkan; assertion e2e lebih spesifik (baris `BACKUP`/`RESTORE_DRILL` berisi `FAILED`/`NONE`).
 - Validasi ulang penuh setelah perbaikan: backend `pytest` full, ruff, mypy, alembic up/down/up, compose config; frontend lint/typecheck/vitest/build/playwright.
+
+## 14. Perbaikan Temuan Round 2 (Verdict APPROVE; R2-1..R2-7)
+
+- **R2-1 (MEDIUM):** `PostgresDumpBackupSource` menormalkan scheme URL SQLAlchemy (`postgresql+psycopg://` → `postgresql://`) sebelum menjadi argumen `pg_dump`; test mengunci output `postgresql://...` dan menolak `postgresql+psycopg://`.
+- **R2-2 (LOW):** `drill.py` + `verify.py` menolak nama relatif berbahaya (`..`, path absolut, backslash) untuk `database.file` dan `doc.path` dari manifest; test traversal manifest ditambahkan.
+- **R2-3 (LOW):** unit test cabang PostgreSQL `pg_restore`: `which=None` → `BackupError`, returncode 1 → `BackupError`, returncode 0 → `pg_restore_list_ok`.
+- **R2-4 (LOW):** hash arsip/dump/dokumen di `verify.py` dialirkan per chunk (tidak memuat dump penuh ke memori).
+- **R2-5 (LOW):** `checksum_sha256` dump database wajib string non-kosong di manifest (verify + drill); test manifest tanpa checksum → FAIL.
+- **R2-6 (LOW):** runbook §3/§5 disinkronkan dengan field manifest dan `result_summary` aktual.
+- **R2-7 (LOW):** query filter `kind`/`status` divalidasi enum (`422` untuk nilai tidak dikenal); test ditambahkan; OpenAPI snapshot diregenerasi (59 path).
+- Validasi ulang: backend `pytest` → 133 passed; ruff OK; mypy OK; OpenAPI 59 path; frontend vitest 37 passed; playwright 9 passed.

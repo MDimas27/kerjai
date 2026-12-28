@@ -1,6 +1,7 @@
 """S-3 unit tests: backup verification + isolated restore drill (FR-102; TS-13)."""
 
 import io
+import json
 import sqlite3
 import tarfile
 from pathlib import Path
@@ -129,3 +130,125 @@ def test_restore_drill_rejects_unsafe_tar_members(tmp_path: Path) -> None:
         drill.restore_archive_isolated(bad)
     assert "tidak aman" in exc.value.safe_message
     assert not (tmp_path.parent / "evil.txt").exists()
+
+
+def _make_pg_archive(tmp_path: Path, *, returncode: int = 0) -> Path:
+    manifest = {
+        "database": {
+            "file": "database.dump",
+            "engine": "postgresql",
+            "checksum_sha256": archive.sha256_file(_write_dump(tmp_path)),
+        },
+        "documents": [],
+    }
+    dump = _write_dump(tmp_path)
+    tar_path = tmp_path / f"pg-{returncode}.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tar:
+        data = json.dumps(manifest).encode("utf-8")
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+        dinfo = tarfile.TarInfo("database/database.dump")
+        dinfo.size = dump.stat().st_size
+        dinfo_bytes = dump.read_bytes()
+        tar.addfile(dinfo, io.BytesIO(dinfo_bytes))
+    return tar_path
+
+
+def _write_dump(tmp_path: Path) -> Path:
+    dump = tmp_path / "database.dump"
+    if not dump.exists():
+        dump.write_bytes(b"pg-dump-bytes")
+    return dump
+
+
+def test_restore_drill_pg_branch_fails_closed_without_pg_restore(
+    tmp_path: Path, monkeypatch
+) -> None:
+    tar_path = _make_pg_archive(tmp_path)
+    monkeypatch.setattr(drill.shutil, "which", lambda name: None)
+    with pytest.raises(archive.BackupError) as exc:
+        drill.restore_archive_isolated(tar_path)
+    assert "pg_restore" in exc.value.safe_message
+
+
+def test_restore_drill_pg_branch_rejects_failed_pg_restore(
+    tmp_path: Path, monkeypatch
+) -> None:
+    tar_path = _make_pg_archive(tmp_path)
+    monkeypatch.setattr(drill.shutil, "which", lambda name: "/usr/bin/pg_restore")
+
+    class Completed:
+        returncode = 1
+
+    monkeypatch.setattr(drill.subprocess, "run", lambda *a, **k: Completed())
+    with pytest.raises(archive.BackupError):
+        drill.restore_archive_isolated(tar_path)
+
+
+def test_restore_drill_pg_branch_passes_with_pg_restore_list(
+    tmp_path: Path, monkeypatch
+) -> None:
+    tar_path = _make_pg_archive(tmp_path)
+    monkeypatch.setattr(drill.shutil, "which", lambda name: "/usr/bin/pg_restore")
+
+    class Completed:
+        returncode = 0
+
+    monkeypatch.setattr(drill.subprocess, "run", lambda *a, **k: Completed())
+    summary = drill.restore_archive_isolated(tar_path)
+    assert summary["database_validation"] == "pg_restore_list_ok"
+    assert summary["integrity"] == "passed"
+
+
+def test_restore_drill_rejects_manifest_path_traversal(tmp_path: Path) -> None:
+    manifest = {
+        "database": {
+            "file": "database.sqlite",
+            "engine": "sqlite",
+            "checksum_sha256": archive.sha256_file(_make_db(tmp_path)),
+        },
+        "documents": [{"path": "../outside.txt", "checksum_sha256": "x"}],
+    }
+    tar_path = tmp_path / "manifest-traversal.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tar:
+        data = json.dumps(manifest).encode("utf-8")
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+        db_bytes = _make_db(tmp_path).read_bytes()
+        dinfo = tarfile.TarInfo("database/database.sqlite")
+        dinfo.size = len(db_bytes)
+        tar.addfile(dinfo, io.BytesIO(db_bytes))
+    with pytest.raises(archive.BackupError) as exc:
+        drill.restore_archive_isolated(tar_path)
+    assert "tidak valid" in exc.value.safe_message
+
+
+def _make_db(tmp_path: Path) -> Path:
+    db = tmp_path / "traversal.sqlite"
+    if not db.exists():
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+            conn.commit()
+        finally:
+            conn.close()
+    return db
+
+
+def test_verify_requires_database_checksum_in_manifest(tmp_path: Path) -> None:
+    tar_path = tmp_path / "no-db-checksum.tar.gz"
+    manifest = {"database": {"file": "database.sqlite"}, "documents": []}
+    with tarfile.open(tar_path, "w:gz") as tar:
+        data = json.dumps(manifest).encode("utf-8")
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+        db_bytes = b"bytes"
+        dinfo = tarfile.TarInfo("database/database.sqlite")
+        dinfo.size = len(db_bytes)
+        tar.addfile(dinfo, io.BytesIO(db_bytes))
+    ok, detail = verify.verify_archive(tar_path, None)
+    assert ok is False
+    assert "Checksum dump database" in detail
