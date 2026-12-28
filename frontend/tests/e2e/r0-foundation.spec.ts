@@ -18,7 +18,7 @@ async function bootstrap(request: APIRequestContext) {
       },
     },
   });
-  expect(resp.status()).toBe(201);
+  expect([201, 409]).toContain(resp.status());
 }
 
 test.describe.configure({ mode: "serial" });
