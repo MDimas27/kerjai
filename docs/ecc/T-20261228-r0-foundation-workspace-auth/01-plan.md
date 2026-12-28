@@ -244,8 +244,8 @@ Aturan tambahan docs/06 §4: tiap endpoint → test permission denied + cross-te
 | Step | Status | File berubah | Test + hasil | Catatan/deviasi |
 |---|---|---|---|---|
 | S-1 | DONE | `backend/requirements.txt`, `backend/pyproject.toml`, `backend/alembic.ini`, `backend/migrations/{env.py,script.py.mako}`, `backend/app/{main.py,models_registry.py}`, `backend/app/core/{config,database,errors}.py`, `backend/Dockerfile`, `backend/tests/unit/test_scaffold.py`, `.github/workflows/ci.yml`, `infra/compose/docker-compose.dev.yml`, `.env.example`, `.gitignore` | `pytest -q` → 2 passed; `ruff check .` → OK; `mypy app` → OK; `alembic upgrade head` → OK (sqlite); `docker compose config --quiet` → OK | DEVIATION: runner lokal hanya Python 3.12.0 (target image tetap python:3.14.11-slim-trixie; kode kompatibel 3.12+); Docker daemon tidak aktif → migration check lokal pakai SQLite, integrasi PostgreSQL belum diverifikasi; `create_app()` + `/api/v1/meta`; lisensi dependency dicek via PyPI/Docker Hub (2026-12-28) |
-| S-2 | PENDING | — | — | — |
-| S-3 | PENDING | — | — | — |
+| S-2 | DONE | `backend/app/core/{tenant_context,permissions,models_base}.py`, `backend/app/shared/{money,numbering,pagination,events}.py`, `backend/tests/unit/{test_core_tenancy,test_shared}.py` | `pytest tests/unit -q` → 6 passed; `ruff check .` OK; `mypy app` OK | Scope hanya dari principal/session; `ensure_scope_matches` menolak scope body (INV-25); permission deny-by-default (INV-26); Money menolak float (INV-02) |
+| S-3 | DONE | `backend/app/modules/audit/{models,schemas,repository,service}.py`, `backend/app/shared/masking.py`, `backend/migrations/versions/0001_audit_events.py`, `backend/tests/conftest.py`, `backend/tests/integration/test_audit_write.py` | `pytest -q` → 7 passed; `ruff` OK; `mypy` OK; `alembic upgrade head` → `alembic downgrade base` → upgrade OK (sqlite) | Audit append-only tanpa method update/delete; masking password/token/secret pada write; migration revision `0001_audit_events` (peta label M003) |
 | S-4 | PENDING | — | — | — |
 | S-5 | PENDING | — | — | — |
 | S-6 | PENDING | — | — | — |
