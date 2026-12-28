@@ -18,3 +18,14 @@ def test_document_permissions_are_role_seed_skeleton() -> None:
     assert "document.export" in STANDARD_ROLES["auditor"].permissions
     assert "document.view" in STANDARD_ROLES["operations"].permissions
     assert "document.create" not in STANDARD_ROLES["warehouse"].permissions
+
+
+def test_system_permissions_skeleton_q9() -> None:
+    assert "system" in RESOURCES
+    perms = set(all_permissions())
+    assert {"system.view", "system.export"} <= perms
+    # TODO-DECISION(Q9): skeleton Owner/Admin only until PO decides IT Admin role.
+    assert {"system.view", "system.export"} <= STANDARD_ROLES["owner"].permissions
+    assert {"system.view", "system.export"} <= STANDARD_ROLES["admin"].permissions
+    assert "system.view" not in STANDARD_ROLES["operations"].permissions
+    assert "system.export" not in STANDARD_ROLES["auditor"].permissions

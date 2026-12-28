@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="KERJAI_", extra="ignore")
 
     app_name: str = "KERJAI ERP API"
+    # Informational version shown by System Health (FR-101 AC-1; OD-24 informational).
+    app_version: str = "0.1.0"
     environment: str = "development"
     database_url: str = "sqlite:///./kerjai_dev.db"
 

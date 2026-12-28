@@ -25,6 +25,7 @@ RESOURCES: tuple[str, ...] = (
     "master_data",
     "audit",
     "document",
+    "system",
 )
 
 
@@ -62,6 +63,8 @@ STANDARD_ROLES: dict[str, RoleSeed] = {
             ("master_data", ("view", "create", "update", "admin", "export")),
             ("audit", ("view",)),
             ("document", ("view", "create", "update", "admin", "export")),
+            # TODO-DECISION(Q9): IT Admin role separation pending PO; skeleton Owner/Admin.
+            ("system", ("view", "export")),
         ),
         require_mfa=True,
     ),
