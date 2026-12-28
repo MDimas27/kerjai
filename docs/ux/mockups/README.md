@@ -40,6 +40,7 @@ Aturan file:
 | SCR-WHS-01 | Warehouse List & Detail | — | — | TANPA MOCKUP | 2026-12-28 | Single branch tampil (OD-04) |
 | SCR-MSET-01 | Master Data Settings & Numbering Templates | — | — | TANPA MOCKUP | 2026-12-28 | Kode pajak referensi saja (OD-03) |
 | SCR-AUD-01 | Audit & Security Logs | — | — | TANPA MOCKUP | 2026-12-28 | Masking sensitive field (INV-27) |
+| SCR-DOCLIB-01 | Document Library & Transaction Attachments | — | — | TANPA MOCKUP | 2026-12-29 | R0 storage: upload/download/deactivate; upload rules INV-29; attachment transaksi R1 |
 
 Status:
 - `SIAP` — snapshot tersimpan, siap dipakai sebagai referensi stage UI.

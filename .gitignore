@@ -16,6 +16,7 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 backend/e2e*.db
+backend/data/
 
 # Environment
 .env
