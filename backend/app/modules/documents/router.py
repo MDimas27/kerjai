@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.permissions import permission_guard
 from app.core.tenant_context import TenantScope
@@ -37,11 +38,13 @@ def upload_document(
     scope: Annotated[TenantScope, Depends(_guard("document.create"))],
     file: Annotated[UploadFile, File()],
     name: Annotated[str, Form()],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     description: Annotated[str | None, Form()] = None,
     classification: Annotated[str | None, Form()] = None,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> DocumentRead:
-    data = file.file.read()
+    # F#1: bounded read (INV-29) - never read unbounded upload into memory.
+    limit = get_settings().max_upload_bytes
+    data = file.file.read(limit + 1)
     doc, replayed = service.upload_document(
         db,
         scope,
@@ -51,7 +54,7 @@ def upload_document(
         filename=file.filename or "",
         content_type=file.content_type,
         data=data,
-        idempotency_key=idempotency_key or "",
+        idempotency_key=idempotency_key,
     )
     if replayed:
         response.status_code = 200

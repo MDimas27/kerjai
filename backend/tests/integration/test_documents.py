@@ -217,3 +217,127 @@ def test_update_metadata_and_deactivate(
     assert {"upload", "update", "deactivate"} <= {e.action for e in events}
     deact_event = [e for e in events if e.action == "deactivate"][0]
     assert deact_event.reason == "tidak berlaku"
+
+def test_upload_idempotency_covers_metadata_fields(
+    db_session: Session, make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    client = make_client(_scope())
+    first = _upload(client, key="meta-1", description="desc A", classification="INTERNAL")
+    assert first.status_code == 201
+    replay_same = _upload(
+        client, key="meta-1", description="desc A", classification="INTERNAL"
+    )
+    assert replay_same.status_code == 200
+    assert replay_same.json()["id"] == first.json()["id"]
+    diff_desc = _upload(client, key="meta-1", description="desc B", classification="INTERNAL")
+    assert diff_desc.status_code == 409
+    assert diff_desc.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+    diff_class = _upload(client, key="meta-1", description="desc A", classification="PUBLIC")
+    assert diff_class.status_code == 409
+
+
+def test_upload_rejects_magic_byte_mismatch(
+    make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    client = make_client(_scope())
+    resp = _upload(
+        client, filename="fake.pdf", mime="application/pdf", content=b"not a pdf", key="magic-1"
+    )
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_FAILED"
+    assert not any(p for p in tmp_path.iterdir() if p.is_file())
+    ok = _upload(
+        client, filename="real.pdf", mime="application/pdf", content=b"%PDF-1.4 data", key="magic-2"
+    )
+    assert ok.status_code == 201
+
+
+def test_malware_scan_flag_fails_closed(
+    make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(
+        KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path),
+        KERJAI_MAX_UPLOAD_BYTES="1000",
+        KERJAI_ALLOWED_UPLOAD_MIMES="text/plain",
+        KERJAI_MALWARE_SCAN_ENABLED="true",
+    )
+    resp = _upload(make_client(_scope()), key="mw-1")
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "MALWARE_SCAN_UNAVAILABLE"
+    assert not any(p for p in tmp_path.iterdir() if p.is_file())
+
+
+def test_invalid_state_transitions_on_inactive_document(
+    db_session: Session, make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    client = make_client(_scope())
+    doc_id = _upload(client, key="state-1").json()["id"]
+    assert client.post(
+        f"/api/v1/documents/{doc_id}/deactivate", json={"reason": "nonaktif"}
+    ).status_code == 200
+    patch_resp = client.patch(f"/api/v1/documents/{doc_id}", json={"name": "X"})
+    assert patch_resp.status_code == 409
+    assert patch_resp.json()["error"]["code"] == "STATE_TRANSITION_INVALID"
+    again = client.post(
+        f"/api/v1/documents/{doc_id}/deactivate", json={"reason": "lagi"}
+    )
+    assert again.status_code == 409
+
+
+def test_file_cleaned_when_db_write_fails(
+    db_session: Session, override_settings, tmp_path: Path, monkeypatch
+) -> None:
+    import pytest
+
+    from app.modules.documents import service
+    from app.modules.documents.repository import DocumentsRepository
+
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+
+    def boom(self, document):  # noqa: ANN001, ANN202
+        raise RuntimeError("db failure")
+
+    monkeypatch.setattr(DocumentsRepository, "add", boom)
+    with pytest.raises(RuntimeError):
+        service.upload_document(
+            db_session,
+            _scope(),
+            name="Doc",
+            description=None,
+            classification=None,
+            filename="a.txt",
+            content_type="text/plain",
+            data=b"hello",
+            idempotency_key="fail-1",
+        )
+    assert not any(p for p in tmp_path.iterdir() if p.is_file())
+
+
+def test_idempotency_race_replays_and_cleans_orphan(
+    db_session: Session, make_client, override_settings, tmp_path: Path, monkeypatch
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    client = make_client(_scope())
+    first = _upload(client, key="race-1")
+    assert first.status_code == 201
+
+    from app.modules.documents.repository import DocumentsRepository
+
+    original = DocumentsRepository.find_by_idempotency_key
+    calls = {"n": 0}
+
+    def raced(self, workspace_id, company_id, key):  # noqa: ANN001, ANN202
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return None
+        return original(self, workspace_id, company_id, key)
+
+    monkeypatch.setattr(DocumentsRepository, "find_by_idempotency_key", raced)
+    replay = _upload(client, key="race-1")
+    assert replay.status_code == 200
+    assert replay.json()["id"] == first.json()["id"]
+    files = [p for p in tmp_path.iterdir() if p.is_file()]
+    assert len(files) == 1

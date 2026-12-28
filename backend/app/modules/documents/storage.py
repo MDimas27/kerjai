@@ -26,6 +26,8 @@ class StorageAdapter(Protocol):
 
     def open(self, key: str) -> BinaryIO: ...
 
+    def delete(self, key: str) -> None: ...
+
 
 class LocalDiskStorage:
     """Store files under a configured root with server-generated keys only."""
@@ -66,3 +68,6 @@ class LocalDiskStorage:
 
     def open(self, key: str) -> BinaryIO:
         return self._path(key).open("rb")
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)

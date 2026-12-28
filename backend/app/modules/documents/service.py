@@ -10,10 +10,12 @@ FR-090 AC-3: malware scanning seam (malware_scan_status=NOT_SCANNED).
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping
 from io import BytesIO
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -45,6 +47,25 @@ def _company_id(scope: TenantScope) -> UUID:
 
 def _normalize_mime(content_type: str | None) -> str:
     return (content_type or "").split(";")[0].strip().lower()
+
+
+# FR-090 AC-2: lightweight magic-byte check for formats with clear signatures.
+MAGIC_PREFIXES: dict[str, tuple[bytes, ...]] = {
+    "application/pdf": (b"%PDF-",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+}
+
+
+def _check_magic_bytes(mime: str, data: bytes) -> None:
+    prefixes = MAGIC_PREFIXES.get(mime)
+    if prefixes and not data.startswith(prefixes):
+        raise AppError(
+            "VALIDATION_FAILED",
+            "Isi file tidak sesuai dengan tipe yang dideklarasikan.",
+            422,
+            [{"field": "file", "issue": "content_mismatch"}],
+        )
 
 
 def _audit(
@@ -137,10 +158,29 @@ def upload_document(
             422,
             [{"field": "file", "issue": "too_large"}],
         )
+    if settings.malware_scan_enabled:
+        # FR-090 AC-3: no AV engine is integrated in R0; fail closed if enabled.
+        raise AppError(
+            "MALWARE_SCAN_UNAVAILABLE",
+            "Pemindaian malware belum tersedia pada deployment ini.",
+            503,
+        )
+    _check_magic_bytes(mime, data)
     checksum = hashlib.sha256(data).hexdigest()
-    payload_hash = hashlib.sha256(
-        f"{clean_name}|{filename}|{mime}|{checksum}".encode()
-    ).hexdigest()
+    # F#2: idempotency payload fingerprint covers every user-supplied field.
+    canonical = json.dumps(
+        {
+            "name": clean_name,
+            "filename": filename,
+            "mime": mime,
+            "checksum": checksum,
+            "description": description,
+            "classification": classification,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    payload_hash = hashlib.sha256(canonical.encode()).hexdigest()
 
     company_id = _company_id(scope)
     repo = DocumentsRepository(db)
@@ -154,7 +194,8 @@ def upload_document(
             409,
         )
 
-    stored = _storage().save(BytesIO(data), mime=mime)
+    storage = _storage()
+    stored = storage.save(BytesIO(data), mime=mime)
     try:
         doc = Document(
             workspace_id=scope.workspace_id,
@@ -204,8 +245,23 @@ def upload_document(
         db.commit()
         db.refresh(doc)
         return doc, False
+    except IntegrityError:
+        # F#3: race on idempotency key -> clean orphan file and map to conflict/replay.
+        db.rollback()
+        storage.delete(stored.key)
+        raced = repo.find_by_idempotency_key(scope.workspace_id, company_id, key)
+        if raced is not None:
+            if raced.upload_payload_hash == payload_hash:
+                return raced, True
+            raise AppError(
+                "IDEMPOTENCY_CONFLICT",
+                "Idempotency-Key sudah digunakan untuk payload berbeda.",
+                409,
+            ) from None
+        raise
     except Exception:
         db.rollback()
+        storage.delete(stored.key)
         raise
 
 
@@ -286,6 +342,12 @@ def update_metadata(
     db: Session, scope: TenantScope, document_id: UUID, data: DocumentUpdate
 ) -> Document:
     doc = get_document(db, scope, document_id)
+    if doc.status != STATUS_ACTIVE:
+        raise AppError(
+            "STATE_TRANSITION_INVALID",
+            "Dokumen nonaktif tidak dapat diubah.",
+            409,
+        )
     changes = data.model_dump(exclude_unset=True)
     if "name" in changes and changes["name"] is None:
         raise AppError(
@@ -322,7 +384,11 @@ def deactivate_document(
 
     doc = get_document(db, scope, document_id)
     if doc.status == STATUS_INACTIVE:
-        return doc
+        raise AppError(
+            "STATE_TRANSITION_INVALID",
+            "Dokumen sudah nonaktif.",
+            409,
+        )
     before = _doc_snapshot(doc)
     doc.status = STATUS_INACTIVE
     _audit(
