@@ -1,0 +1,127 @@
+export type User = {
+  id: string;
+  email: string;
+  display_name: string;
+  status: "INVITED" | "ACTIVE" | "INACTIVE" | "LOCKED";
+  created_at: string;
+  updated_at: string;
+};
+
+export type Membership = {
+  workspace_id: string;
+  workspace_name: string;
+  company_id: string | null;
+  company_display_name: string | null;
+  status: string;
+};
+
+export type Me = {
+  user: User;
+  workspace_id: string;
+  workspace_name: string | null;
+  company_id: string | null;
+  company_display_name: string | null;
+  permissions: string[];
+  csrf_token: string;
+};
+
+export type LoginResponse = {
+  user: User;
+  memberships: Membership[];
+  csrf_token: string;
+};
+
+export type Workspace = {
+  id: string;
+  name: string;
+  status: "ACTIVE" | "INACTIVE";
+  created_at: string;
+  updated_at: string;
+};
+
+export type Company = {
+  id: string;
+  workspace_id: string;
+  legal_name: string;
+  display_name: string;
+  base_currency: string;
+  timezone: string;
+  address: string | null;
+  status: "ACTIVE" | "INACTIVE";
+  created_at: string;
+  updated_at: string;
+};
+
+export type Branch = {
+  id: string;
+  workspace_id: string;
+  company_id: string;
+  name: string;
+  status: "ACTIVE" | "INACTIVE";
+  created_at: string;
+  updated_at: string;
+};
+
+export type Role = {
+  code: string;
+  name: string;
+  permissions: string[];
+};
+
+export type RoleAssignment = {
+  id: string;
+  role_code: string;
+  user_id: string;
+  workspace_id: string;
+  company_id: string | null;
+};
+
+export type MasterEntity = {
+  id: string;
+  code: string;
+  name: string;
+  status: "ACTIVE" | "INACTIVE";
+  base_uom_id?: string;
+  description?: string | null;
+  address?: string | null;
+  email?: string | null;
+  phone?: string | null;
+};
+
+export type ListEnvelope<T> = {
+  data: T[];
+  meta: { page: number; page_size: number; total: number; filters_applied: Record<string, unknown> };
+};
+
+export type AuditEvent = {
+  id: string;
+  actor: string;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  occurred_at: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+  request_id: string | null;
+  source: string;
+};
+
+export type SecurityEvent = {
+  id: string;
+  event_type: string;
+  actor_email: string | null;
+  workspace_id: string | null;
+  occurred_at: string;
+  details: Record<string, unknown> | null;
+  request_id: string | null;
+};
+
+export type ErrorEnvelope = {
+  error: {
+    code: string;
+    message: string;
+    details: { field?: string; issue?: string }[];
+    correlation_id: string;
+  };
+};
