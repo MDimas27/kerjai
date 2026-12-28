@@ -4024,6 +4024,48 @@
         }
       }
     },
+    "/api/v1/system/health": {
+      "get": {
+        "tags": [
+          "system-health"
+        ],
+        "summary": "Get Health",
+        "operationId": "get_health_api_v1_system_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/health/diagnostics": {
+      "get": {
+        "tags": [
+          "system-health"
+        ],
+        "summary": "Get Diagnostics",
+        "operationId": "get_diagnostics_api_v1_system_health_diagnostics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meta": {
       "get": {
         "summary": "Meta",
@@ -4495,6 +4537,75 @@
         "type": "object",
         "title": "CompanyUpdate"
       },
+      "ComponentHealth": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "ComponentHealth"
+      },
+      "DiagnosticSnapshot": {
+        "properties": {
+          "overall_status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentHealth"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/VersionsInfo"
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment"
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          }
+        },
+        "type": "object",
+        "required": [
+          "overall_status",
+          "generated_at",
+          "components",
+          "versions",
+          "environment",
+          "config"
+        ],
+        "title": "DiagnosticSnapshot"
+      },
       "DocumentDeactivateRequest": {
         "properties": {
           "reason": {
@@ -4750,6 +4861,46 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HealthReport": {
+        "properties": {
+          "overall_status": {
+            "$ref": "#/components/schemas/HealthStatus"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentHealth"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/VersionsInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "overall_status",
+          "generated_at",
+          "components",
+          "versions"
+        ],
+        "title": "HealthReport"
+      },
+      "HealthStatus": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "DEGRADED",
+          "DOWN",
+          "NOT_CONFIGURED"
+        ],
+        "title": "HealthStatus"
       },
       "ImportCommitRequest": {
         "properties": {
@@ -5414,6 +5565,35 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionsInfo": {
+        "properties": {
+          "app": {
+            "type": "string",
+            "title": "App"
+          },
+          "python": {
+            "type": "string",
+            "title": "Python"
+          },
+          "alembic_head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alembic Head"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app",
+          "python"
+        ],
+        "title": "VersionsInfo"
       },
       "WorkspaceRead": {
         "properties": {

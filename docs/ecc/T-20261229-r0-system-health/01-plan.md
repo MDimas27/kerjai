@@ -145,9 +145,9 @@ Aturan docs/06 §4: test negatif per endpoint (permission), test redaksi secret 
 | Step | Status | File berubah | Test + hasil | Catatan/deviasi |
 |---|---|---|---|---|
 | S-1 | DONE | `backend/app/modules/identity/permission_registry.py`, `backend/app/core/config.py`, `backend/tests/unit/test_permission_registry.py` | `pytest tests/unit/test_permission_registry.py` → 3 passed; `ruff` OK; `mypy` OK | Resource `system` + seed skeleton Owner/Admin (`TODO-DECISION(Q9)`); config `app_version` (FR-101 AC-1; OD-24 informasional) |
-| S-2 | DONE | `backend/app/modules/system_health/{__init__,schemas,service,router}.py`, `backend/app/main.py`, `backend/tests/unit/test_system_health_service.py`, `backend/tests/integration/test_system_health.py` | `pytest -o addopts="" -q` → 104 passed (6 unit + 4 integration baru); `ruff` OK; `mypy` OK | 8 komponen (database/storage/version faktual; queue/ai_runtime/cloud_connection/backup/license `NOT_CONFIGURED` + `TODO-DECISION(OD-07/08/09/18/23)`); wet WIP: redaksi secrets + mask URL DB; audit `export`; `HEALTH_CRITICAL` security event untuk DOWN; tanpa dependency/migration baru |
-| S-3 | PENDING | — | — | — |
-| SP-1 | PENDING | — | — | — |
+| S-2 | DONE | `backend/app/modules/system_health/{__init__,schemas,service,router}.py`, `backend/app/main.py`, `backend/tests/unit/test_system_health_service.py`, `backend/tests/integration/test_system_health.py` | `pytest -o addopts="" -q` → 104 passed (6 unit + 4 integration baru); `ruff` OK; `mypy` OK | 8 komponen (database/storage/version faktual; queue/ai_runtime/cloud_connection/backup/license `NOT_CONFIGURED` + `TODO-DECISION(OD-07/08/09/18/23)`); redaksi secrets + mask URL DB; audit `export`; `HEALTH_CRITICAL` security event untuk DOWN; tanpa dependency/migration baru |
+| S-3 | DONE | `docs/api/openapi-r0.json` (56 path), `docs/api/README.md`, `docs/data-dictionary/README.md`, `docs/ux/mockups/README.md` | OpenAPI 56 path berisi `/api/v1/system/health` + `/diagnostics`; snapshot diregenerasi | Tanpa dependency baru; registry `SCR-HEALTH-01` = TANPA MOCKUP |
+| SP-1 | DONE | S-1..S-3 | Backend 104 tests, ruff, mypy, OpenAPI 56 path | Lane Aman boleh dimulai |
 | A-1 | PENDING | — | — | — |
 | A-2 | PENDING | — | — | — |
 | A-3 | PENDING | — | — | — |

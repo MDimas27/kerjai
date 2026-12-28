@@ -56,3 +56,9 @@ Semua entitas di bawah memiliki `id`, `workspace_id`, `company_id`, `branch_id?`
 
 - File fisik disimpan di bawah `KERJAI_DOCUMENT_STORAGE_ROOT` via `LocalDiskStorage` (ARD §9.1) — tidak pernah disajikan via path publik; unduh hanya via `GET /api/v1/documents/{id}/download` (permission `document.export`, audit `download`).
 - Batas ukuran & MIME = config placeholder (`TODO-DECISION(Q10)`); malware scanning = seam (`TODO-DECISION` / FR-090 AC-3).
+
+## 6. System Health (FR-101; R0)
+
+- Tidak ada tabel baru: status kesehatan dihitung runtime dari database, storage dokumen, dan versi aplikasi/Python/Alembic; komponen belum tersedia di stack R0 (queue, ai_runtime, cloud_connection, backup, license) dilaporkan `NOT_CONFIGURED` (`TODO-DECISION(OD-07/08/09/18/23)`; INV-33).
+- Jejak audit & alert memakai tabel yang sudah ada: `audit_event` (aksi `export` untuk diagnostics, entity `system_health`) dan `security_event` (`HEALTH_CRITICAL` saat komponen DOWN; pengiriman notifikasi menunggu FR-082/R1).
+- Diagnostic export ter-redaksi (denylist + mask kredensial URL database; INV-28; FR-101 AC-3).
