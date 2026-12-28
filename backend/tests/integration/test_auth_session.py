@@ -299,3 +299,150 @@ def test_workspace_selection_rejects_non_member(
 def test_unauthenticated_requests_get_401(auth_client: TestClient) -> None:
     assert auth_client.get("/api/v1/auth/me").status_code == 401
     assert auth_client.get("/api/v1/identity/users").status_code == 401
+
+def test_inactive_company_denies_login_and_revokes_session(
+    override_settings, client_factory, db_session: Session
+) -> None:
+    override_settings(**BOOT)
+    owner = client_factory()
+    _bootstrap(owner)
+    login = owner.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "BootstrapPassw0rd!"},
+    )
+    csrf = login.json()["csrf_token"]
+    co = db_session.execute(select(Company)).scalar_one()
+    resp = owner.post(
+        f"/api/v1/companies/{co.id}/deactivate",
+        json={"reason": "tutup"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert resp.status_code == 200, resp.text
+    assert owner.get("/api/v1/auth/me").status_code == 401
+    sessions = db_session.execute(select(UserSession)).scalars().all()
+    assert sessions and all(s.revoked_at is not None for s in sessions)
+    relogin = client_factory().post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "BootstrapPassw0rd!"},
+    )
+    assert relogin.status_code == 403
+    assert relogin.json()["error"]["code"] == "TENANT_INACTIVE"
+
+    from app.core.tenant_context import TenantScope
+    from app.modules.workspace import service as ws_service
+
+    ws = db_session.execute(select(Workspace)).scalar_one()
+    user = db_session.execute(select(User)).scalar_one()
+    scope = TenantScope(
+        workspace_id=ws.id,
+        company_id=co.id,
+        branch_id=None,
+        user_id=user.id,
+        permissions=frozenset({"company.admin"}),
+        actor_email=user.email,
+    )
+    ws_service.activate_company(db_session, scope, co.id, "aktif lagi")
+    relogin2 = client_factory().post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "BootstrapPassw0rd!"},
+    )
+    assert relogin2.status_code == 200
+
+
+def test_invalid_user_state_transitions(
+    override_settings, client_factory, db_session: Session, make_client
+) -> None:
+    override_settings(**BOOT)
+    owner = client_factory()
+    _bootstrap(owner)
+    admin = db_session.execute(select(User)).scalar_one()
+    ws = db_session.execute(select(Workspace)).scalar_one()
+    co = db_session.execute(select(Company)).scalar_one()
+    from app.core.tenant_context import TenantScope
+
+    scope = TenantScope(
+        workspace_id=ws.id,
+        company_id=co.id,
+        branch_id=None,
+        user_id=admin.id,
+        permissions=frozenset({"user.view", "user.create", "user.update"}),
+        actor_email=admin.email,
+    )
+    admin_client = make_client(scope)
+    invite = admin_client.post(
+        "/api/v1/identity/users",
+        json={"email": "pending@example.com", "display_name": "Pending"},
+    )
+    assert invite.status_code == 201
+    uid = invite.json()["user"]["id"]
+    act = admin_client.post(f"/api/v1/identity/users/{uid}/activate", json={"reason": "x"})
+    assert act.status_code == 409
+    assert act.json()["error"]["code"] == "STATE_TRANSITION_INVALID"
+    deact = admin_client.post(f"/api/v1/identity/users/{uid}/deactivate", json={"reason": "x"})
+    assert deact.status_code == 409
+
+
+def test_invite_role_codes_neutral_duplicate_and_mfa_seam(
+    override_settings, client_factory, db_session: Session
+) -> None:
+    override_settings(**BOOT)
+    owner = client_factory()
+    _bootstrap(owner)
+    login = owner.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "BootstrapPassw0rd!"},
+    )
+    csrf = login.json()["csrf_token"]
+    inv = owner.post(
+        "/api/v1/identity/users",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "email": "staff3@example.com",
+            "display_name": "Staff3",
+            "role_codes": ["auditor"],
+        },
+    )
+    assert inv.status_code == 201, inv.text
+    assert inv.json()["user"]["status"] == "INVITED"
+    assert inv.json()["roles"] == ["auditor"]
+    token = inv.json()["invite_token"]
+
+    dup = owner.post(
+        "/api/v1/identity/users",
+        headers={"X-CSRF-Token": csrf},
+        json={"email": "staff3@example.com", "display_name": "Other"},
+    )
+    assert dup.status_code == 201
+    assert dup.json()["user"] is None
+
+    staff = client_factory()
+    accept = staff.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": token, "password": "StaffPassw0rd!!"},
+    )
+    assert accept.status_code == 200
+    login_staff = staff.post(
+        "/api/v1/auth/login",
+        json={"email": "staff3@example.com", "password": "StaffPassw0rd!!"},
+    )
+    assert login_staff.status_code == 200
+    me_staff = staff.get("/api/v1/auth/me").json()
+    assert "audit.export" in me_staff["permissions"]
+    assert me_staff["mfa_required"] is False
+    assert me_staff["mfa_enforced"] is False
+
+    me_owner = owner.get("/api/v1/auth/me").json()
+    assert me_owner["mfa_required"] is True
+    assert me_owner["mfa_enforced"] is False
+    from app.modules.audit.models import SecurityEvent
+
+    events = db_session.execute(select(SecurityEvent)).scalars().all()
+    assert any(e.event_type == "MFA_BYPASS" for e in events)
+    roles = owner.get("/api/v1/identity/roles").json()
+    assert {r["code"]: r["require_mfa"] for r in roles}["owner"] is True
+
+
+def test_long_correlation_id_header_does_not_500(auth_client: TestClient) -> None:
+    resp = auth_client.get("/api/v1/meta", headers={"X-Correlation-ID": "a" * 200})
+    assert resp.status_code == 200
+    assert len(resp.headers["X-Correlation-ID"]) == 36

@@ -97,6 +97,8 @@ class Role(UUIDPrimaryKeyMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # TODO-DECISION(OD-22): MFA policy seam only - no factor mechanism implemented.
+    require_mfa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class RolePermission(UUIDPrimaryKeyMixin, Base):

@@ -62,6 +62,9 @@ class MeResponse(BaseModel):
     company_display_name: str | None
     permissions: list[str]
     csrf_token: str
+    # TODO-DECISION(OD-22): MFA policy seam (no factor mechanism yet).
+    mfa_required: bool = False
+    mfa_enforced: bool = False
 
 
 class WorkspaceSelectionRequest(BaseModel):
@@ -72,13 +75,16 @@ class WorkspaceSelectionRequest(BaseModel):
 class UserInviteRequest(BaseModel):
     email: EmailStr
     display_name: str = Field(min_length=1, max_length=200)
+    role_codes: list[str] = Field(default_factory=list)
 
 
 class UserInviteResponse(BaseModel):
-    user: UserRead
+    # None for neutral response when email already exists (M-6, INV-25).
+    user: UserRead | None
     invite_token: str
     invite_url: str
     expires_at: datetime
+    roles: list[str] = Field(default_factory=list)
 
 
 class AcceptInviteRequest(BaseModel):
@@ -94,11 +100,13 @@ class RoleRead(BaseModel):
     code: str
     name: str
     permissions: list[str]
+    require_mfa: bool = False
 
 
 class RoleAssignmentRequest(BaseModel):
     role_code: str = Field(min_length=1, max_length=64)
     company_id: UUID | None = None
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class RoleAssignmentRead(BaseModel):

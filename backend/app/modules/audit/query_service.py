@@ -7,7 +7,7 @@ import io
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -28,6 +28,13 @@ def _audit_filters(
     correlation_id: str | None,
 ) -> Any:
     stmt = stmt.where(AuditEvent.workspace_id == scope.workspace_id)
+    if scope.company_id is not None:
+        stmt = stmt.where(
+            or_(
+                AuditEvent.company_id == scope.company_id,
+                AuditEvent.company_id.is_(None),
+            )
+        )
     if entity:
         stmt = stmt.where(AuditEvent.entity == entity)
     if action:
@@ -87,6 +94,13 @@ def list_security_events(
     page_size: int = 25,
 ) -> tuple[list[SecurityEvent], int]:
     conditions = [SecurityEvent.workspace_id == scope.workspace_id]
+    if scope.company_id is not None:
+        conditions.append(
+            or_(
+                SecurityEvent.company_id == scope.company_id,
+                SecurityEvent.company_id.is_(None),
+            )
+        )
     if event_type:
         conditions.append(SecurityEvent.event_type == event_type)
     if actor_email:

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import AppError
 from app.core.permissions import permission_guard
 from app.core.security import clear_session_cookies, set_session_cookies
 from app.core.tenant_context import TenantScope
@@ -79,6 +80,8 @@ def _me_payload(db: Session, session: UserSession, user: User) -> MeResponse:
         company_display_name=co.display_name if co else None,
         permissions=sorted(perms),
         csrf_token=session.csrf_token,
+        mfa_required=rbac.requires_mfa(db, user.id, session),
+        mfa_enforced=False,
     )
 
 
@@ -162,12 +165,26 @@ def invite_user(
     db: DbSession,
     scope: Annotated[TenantScope, Depends(_guard("user.create"))],
 ) -> UserInviteResponse:
+    assigned_roles: list[str] = []
+    if payload.role_codes:
+        if "role.admin" not in scope.permissions:
+            raise AppError(
+                "PERMISSION_DENIED", "Anda tidak memiliki izin untuk aksi ini.", 403
+            )
+        for role_code in payload.role_codes:
+            if not rbac.role_exists(db, role_code):
+                raise AppError("NOT_FOUND", "Role tidak ditemukan.", 404)
     user, raw_token, expires_at = service.invite_user(db, scope, payload)
+    if user is not None:
+        for role_code in payload.role_codes:
+            rbac.assign_role(db, scope, user.id, role_code)
+            assigned_roles.append(role_code)
     return UserInviteResponse(
-        user=UserRead.model_validate(user),
+        user=UserRead.model_validate(user) if user is not None else None,
         invite_token=raw_token,
         invite_url=f"/accept-invite?token={raw_token}",
         expires_at=expires_at,
+        roles=assigned_roles,
     )
 
 
@@ -213,7 +230,12 @@ def list_roles(
     scope: Annotated[TenantScope, Depends(_guard("role.view"))],
 ) -> list[RoleRead]:
     return [
-        RoleRead(code=role.code, name=role.name, permissions=perms)
+        RoleRead(
+            code=role.code,
+            name=role.name,
+            permissions=perms,
+            require_mfa=role.require_mfa,
+        )
         for role, perms in rbac.list_roles(db)
     ]
 
@@ -255,7 +277,7 @@ def assign_role(
     scope: Annotated[TenantScope, Depends(_guard("role.admin"))],
 ) -> RoleAssignmentRead:
     assignment, role = rbac.assign_role(
-        db, scope, user_id, payload.role_code, payload.company_id
+        db, scope, user_id, payload.role_code, payload.company_id, payload.reason
     )
     return RoleAssignmentRead(
         id=assignment.id,

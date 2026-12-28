@@ -243,3 +243,17 @@ def test_tax_code_and_other_entities_reference_only(
     assert service.count_usage(db_session, scope, "uoms", uuid.UUID(uom["id"])) == 1
     assert service.count_usage(db_session, scope, "customers", uuid.uuid4()) == 0
     assert models.TaxCode.__tablename__ == "tax_code"
+
+def test_patch_null_required_fields_rejected(db_session: Session, make_client) -> None:
+    scope, _, _ = _seed(db_session)
+    client = make_client(scope)
+    uom = client.post("/api/v1/master/uoms", json={"code": "U1", "name": "Unit"}).json()
+    item = client.post(
+        "/api/v1/master/items",
+        json={"code": "I1", "name": "Item", "base_uom_id": uom["id"]},
+    ).json()
+    for payload in ({"name": None}, {"code": None}, {"base_uom_id": None}):
+        resp = client.patch(f"/api/v1/master/items/{item['id']}", json=payload)
+        assert resp.status_code == 422, payload
+    ok = client.patch(f"/api/v1/master/items/{item['id']}", json={"description": None})
+    assert ok.status_code == 200

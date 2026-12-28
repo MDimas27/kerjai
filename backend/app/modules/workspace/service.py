@@ -9,12 +9,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.models_base import utcnow
 from app.core.tenant_context import TenantScope
 from app.modules.audit.schemas import AuditEventDraft
 from app.modules.audit.service import AuditService
+from app.modules.identity.models import UserSession
 from app.modules.workspace.models import (
     STATUS_ACTIVE,
     STATUS_INACTIVE,
@@ -102,6 +105,24 @@ def update_workspace(db: Session, scope: TenantScope, name: str) -> Workspace:
     return ws
 
 
+def _revoke_workspace_sessions(
+    db: Session, workspace_id: UUID, company_id: UUID | None = None
+) -> None:
+    """Revoke active sessions when a tenant is deactivated (FR-001 AC-1)."""
+
+    stmt = (
+        update(UserSession)
+        .where(
+            UserSession.workspace_id == workspace_id,
+            UserSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=utcnow(), revoked_reason="tenant_deactivated")
+    )
+    if company_id is not None:
+        stmt = stmt.where(UserSession.company_id == company_id)
+    db.execute(stmt)
+
+
 def deactivate_workspace(db: Session, scope: TenantScope, reason: str) -> Workspace:
     """FR-001 AC-5: no hard delete; retention/export process pending OD-20.
 
@@ -112,6 +133,7 @@ def deactivate_workspace(db: Session, scope: TenantScope, reason: str) -> Worksp
     if ws.status == STATUS_INACTIVE:
         return ws
     ws.status = STATUS_INACTIVE
+    _revoke_workspace_sessions(db, ws.id)
     _audit(
         db,
         scope,
@@ -120,6 +142,26 @@ def deactivate_workspace(db: Session, scope: TenantScope, reason: str) -> Worksp
         entity_id=str(ws.id),
         before={"status": STATUS_ACTIVE},
         after={"status": STATUS_INACTIVE},
+        reason=reason,
+    )
+    db.commit()
+    db.refresh(ws)
+    return ws
+
+
+def activate_workspace(db: Session, scope: TenantScope, reason: str = "activate") -> Workspace:
+    ws = get_current_workspace(db, scope)
+    if ws.status == STATUS_ACTIVE:
+        return ws
+    ws.status = STATUS_ACTIVE
+    _audit(
+        db,
+        scope,
+        action="activate",
+        entity="workspace",
+        entity_id=str(ws.id),
+        before={"status": STATUS_INACTIVE},
+        after={"status": STATUS_ACTIVE},
         reason=reason,
     )
     db.commit()
@@ -171,6 +213,14 @@ def update_company(
     company = get_company(db, scope, company_id)
     before = _company_snapshot(company)
     changes = data.model_dump(exclude_unset=True)
+    for required_field in ("legal_name", "display_name", "base_currency", "timezone"):
+        if required_field in changes and changes[required_field] is None:
+            raise AppError(
+                "VALIDATION_FAILED",
+                "Field wajib tidak boleh null.",
+                422,
+                [{"field": required_field, "issue": "null_not_allowed"}],
+            )
     for field, value in changes.items():
         setattr(company, field, value)
     after = _company_snapshot(company)
@@ -195,6 +245,7 @@ def deactivate_company(
     if company.status == STATUS_INACTIVE:
         return company
     company.status = STATUS_INACTIVE
+    _revoke_workspace_sessions(db, scope.workspace_id, company.id)
     _audit(
         db,
         scope,
@@ -210,13 +261,37 @@ def deactivate_company(
     return company
 
 
+def activate_company(
+    db: Session, scope: TenantScope, company_id: UUID, reason: str = "activate"
+) -> Company:
+    company = get_company(db, scope, company_id)
+    if company.status == STATUS_ACTIVE:
+        return company
+    company.status = STATUS_ACTIVE
+    _audit(
+        db,
+        scope,
+        action="activate",
+        entity="company",
+        entity_id=str(company.id),
+        before={"status": STATUS_INACTIVE},
+        after={"status": STATUS_ACTIVE},
+        reason=reason,
+    )
+    db.commit()
+    db.refresh(company)
+    return company
+
+
 def list_branches(db: Session, scope: TenantScope) -> list[Branch]:
-    return BranchRepository(db).list_for_workspace(scope.workspace_id)
+    return BranchRepository(db).list_for_workspace(scope.workspace_id, scope.company_id)
 
 
 def create_branch(db: Session, scope: TenantScope, data: BranchCreate) -> Branch:
-    # Company must belong to the session workspace (INV-25).
+    # Company must belong to the session workspace AND active company scope (INV-25).
     company = get_company(db, scope, data.company_id)
+    if scope.company_id is not None and company.id != scope.company_id:
+        raise AppError("TENANT_SCOPE_VIOLATION", "Scope tidak sesuai dengan sesi.", 403)
     if company.status != STATUS_ACTIVE:
         raise AppError("VALIDATION_FAILED", "Company tidak aktif.", 422)
     branch = Branch(

@@ -31,7 +31,11 @@ def test_normalize_code_and_pagination() -> None:
     params = PageParams(page=2, page_size=25)
     assert params.offset == 25 and params.limit == 25
     meta = meta_for(60, params, {"q": "x"})
-    assert meta == {"page": 2, "page_size": 25, "total": 60, "filters_applied": {"q": "x"}}
+    assert meta["page"] == 2
+    assert meta["page_size"] == 25
+    assert meta["total"] == 60
+    assert meta["filters_applied"] == {"q": "x"}
+    assert isinstance(meta["as_of"], str)
 
 
 def test_correlation_helpers() -> None:

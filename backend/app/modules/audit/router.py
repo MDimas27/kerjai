@@ -9,10 +9,12 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import AppError
+from app.core.errors import AppError, get_correlation_id
 from app.core.permissions import permission_guard
 from app.core.tenant_context import TenantScope
 from app.modules.audit import query_service
+from app.modules.audit.schemas import AuditEventDraft
+from app.modules.audit.service import AuditService
 from app.modules.identity.deps import get_current_scope
 from app.shared.pagination import PageParams, meta_for
 
@@ -54,12 +56,6 @@ def get_audit_events(
         page=page,
         page_size=page_size,
     )
-    if format == "csv":
-        return Response(
-            content=query_service.audit_events_csv(events),
-            media_type="text/csv",
-            headers={"Content-Disposition": "attachment; filename=audit-events.csv"},
-        )
     filters: dict[str, Any] = {
         k: v
         for k, v in {
@@ -70,6 +66,32 @@ def get_audit_events(
         }.items()
         if v
     }
+    if format == "csv":
+        # FR-100 AC-1: export actions are audited (sensitive export, ARD §10.4).
+        AuditService(db).write(
+            AuditEventDraft(
+                actor=scope.actor_label,
+                actor_user_id=scope.user_id,
+                workspace_id=scope.workspace_id,
+                company_id=scope.company_id,
+                action="export",
+                entity="audit_event",
+                before=None,
+                after={
+                    "format": "csv",
+                    "filters": filters,
+                    "count": len(events),
+                },
+                request_id=get_correlation_id(),
+                source="api",
+            )
+        )
+        db.commit()
+        return Response(
+            content=query_service.audit_events_csv(events),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=audit-events.csv"},
+        )
     return {
         "data": [query_service._masked_event_dict(e) for e in events],
         "meta": meta_for(total, PageParams(page=page, page_size=page_size), filters),

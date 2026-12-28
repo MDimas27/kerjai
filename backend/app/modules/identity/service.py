@@ -55,7 +55,7 @@ from app.modules.identity.schemas import (
     LoginRequest,
     UserInviteRequest,
 )
-from app.modules.workspace.models import Company, Workspace
+from app.modules.workspace.models import STATUS_ACTIVE, Company, Workspace
 from app.modules.workspace.repository import CompanyRepository
 from app.modules.workspace.schemas import CompanyCreate
 
@@ -124,6 +124,17 @@ def _security(
             request_id=get_correlation_id(),
         )
     )
+
+
+def _tenant_is_active(db: Session, workspace_id: UUID, company_id: UUID | None) -> bool:
+    workspace = db.get(Workspace, workspace_id)
+    if workspace is None or workspace.status != STATUS_ACTIVE:
+        return False
+    if company_id is not None:
+        company = db.get(Company, company_id)
+        if company is None or company.status != STATUS_ACTIVE:
+            return False
+    return True
 
 
 def _audit(
@@ -272,8 +283,8 @@ def login(db: Session, data: LoginRequest) -> LoginResult:
         raise AppError("INVALID_CREDENTIALS", "Email atau password salah.", 401)
     assert user is not None
     rate_limiter.reset(email)
-    memberships = MembershipRepository(db).list_active_for_user(user.id)
-    if not memberships:
+    all_memberships = MembershipRepository(db).list_active_for_user(user.id)
+    if not all_memberships:
         _security(
             db,
             "LOGIN_FAILED",
@@ -283,6 +294,21 @@ def login(db: Session, data: LoginRequest) -> LoginResult:
         )
         db.commit()
         raise AppError("NO_MEMBERSHIP", "Akun tidak memiliki akses workspace.", 403)
+    memberships = [
+        m
+        for m in all_memberships
+        if _tenant_is_active(db, m.workspace_id, m.company_id)
+    ]
+    if not memberships:
+        _security(
+            db,
+            "LOGIN_FAILED",
+            user_id=user.id,
+            email=email,
+            details={"reason": "tenant_inactive"},
+        )
+        db.commit()
+        raise AppError("TENANT_INACTIVE", "Workspace atau company tidak aktif.", 403)
     session, raw_token = _new_session(db, user, memberships[0])
     _security(
         db,
@@ -291,6 +317,22 @@ def login(db: Session, data: LoginRequest) -> LoginResult:
         email=email,
         workspace_id=memberships[0].workspace_id,
     )
+    from app.modules.identity import rbac
+
+    if rbac.requires_mfa(db, user.id, session):
+        # TODO-DECISION(OD-22): MFA seam only. Login is allowed temporarily with
+        # an explicit security event until the PO decides the MFA mechanism.
+        _security(
+            db,
+            "MFA_BYPASS",
+            user_id=user.id,
+            email=email,
+            workspace_id=memberships[0].workspace_id,
+            details={
+                "reason": "mfa_mechanism_not_implemented",
+                "todo": "TODO-DECISION(OD-22)",
+            },
+        )
     db.commit()
     db.refresh(session)
     return LoginResult(user=user, session=session, raw_token=raw_token, memberships=memberships)
@@ -319,6 +361,8 @@ def authenticate_token(db: Session, raw_token: str) -> tuple[UserSession, User]:
     user = UserRepository(db).get(session.user_id)
     if user is None or user.status != USER_ACTIVE:
         raise AppError("UNAUTHENTICATED", "Sesi tidak valid.", 401)
+    if not _tenant_is_active(db, session.workspace_id, session.company_id):
+        raise AppError("TENANT_INACTIVE", "Workspace atau company tidak aktif.", 403)
     session.last_seen_at = now
     db.commit()
     return session, user
@@ -373,6 +417,8 @@ def select_workspace(
     membership = MembershipRepository(db).find_active(user.id, workspace_id, company_id)
     if membership is None:
         raise AppError("PERMISSION_DENIED", "Anda tidak memiliki akses ke workspace ini.", 403)
+    if not _tenant_is_active(db, membership.workspace_id, membership.company_id):
+        raise AppError("TENANT_INACTIVE", "Workspace atau company tidak aktif.", 403)
     session.workspace_id = membership.workspace_id
     session.company_id = membership.company_id
     session.branch_id = None
@@ -383,12 +429,29 @@ def select_workspace(
 
 def invite_user(
     db: Session, scope: TenantScope, data: UserInviteRequest
-) -> tuple[User, str, datetime]:
+) -> tuple[User | None, str, datetime]:
+    """Invite a user.
+
+    M-6: existing email returns a neutral response (no cross-tenant account
+    enumeration); no data is created and the returned token is a dummy.
+    """
+
     settings = get_settings()
     email = _normalize_email(str(data.email))
     users = UserRepository(db)
     if users.get_by_email(email) is not None:
-        raise AppError("EMAIL_EXISTS", "Email sudah terdaftar.", 409)
+        expires_at = _now() + timedelta(hours=settings.invite_ttl_hours)
+        _audit(
+            db,
+            scope,
+            action="invite_noop",
+            entity="user",
+            entity_id="",
+            before=None,
+            after={"status": "noop"},
+        )
+        db.commit()
+        return None, generate_token(), expires_at
     now = _now()
     user = User(email=email, display_name=data.display_name, status=USER_INVITED)
     users.add(user)
@@ -512,10 +575,13 @@ def set_user_status(
 
 
 def list_users(db: Session, scope: TenantScope) -> list[User]:
+    conditions = [Membership.workspace_id == scope.workspace_id]
+    if scope.company_id is not None:
+        conditions.append(Membership.company_id == scope.company_id)
     stmt = (
         select(User)
         .join(Membership, Membership.user_id == User.id)
-        .where(Membership.workspace_id == scope.workspace_id)
+        .where(*conditions)
         .order_by(User.created_at.asc())
     )
     return list(db.execute(stmt).scalars().unique().all())

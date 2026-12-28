@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from contextvars import ContextVar
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
@@ -62,11 +64,20 @@ def error_response(
     )
 
 
+CORRELATION_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+
+
+def sanitize_correlation_id(raw: str | None) -> str:
+    if raw and CORRELATION_ID_RE.fullmatch(raw):
+        return raw
+    return str(uuid.uuid4())
+
+
 class CorrelationIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        cid = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+        cid = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         token = correlation_id_ctx.set(cid)
         try:
             response = await call_next(request)
@@ -88,6 +99,15 @@ def register_error_handlers(app: FastAPI) -> None:
             for err in exc.errors()
         ]
         return error_response("VALIDATION_FAILED", "Data tidak valid.", 422, details)
+
+    @app.exception_handler(IntegrityError)
+    async def handle_integrity(_: Request, exc: IntegrityError) -> JSONResponse:
+        # Race conditions hit DB constraints despite application checks (M-3).
+        is_unique = "unique" in str(getattr(exc, "orig", exc)).lower()
+        code = "DUPLICATE_CODE" if is_unique else "INTEGRITY_ERROR"
+        return error_response(
+            code, "Data konflik dengan data yang sudah ada.", 409
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http(_: Request, exc: StarletteHTTPException) -> JSONResponse:

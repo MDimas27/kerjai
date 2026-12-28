@@ -40,6 +40,30 @@ def effective_permissions(db: Session, user: User, session: UserSession) -> froz
     return frozenset(db.execute(stmt).scalars().all())
 
 
+def requires_mfa(db: Session, user_id: UUID, session: UserSession) -> bool:
+    """MFA policy seam (FR-003 AC-3; TODO-DECISION(OD-22)).
+
+    Returns True when any role assigned in the active scope has require_mfa.
+    No MFA factor mechanism is enforced until PO decides OD-22.
+    """
+
+    stmt = (
+        select(Role.require_mfa)
+        .join(RoleAssignment, RoleAssignment.role_id == Role.id)
+        .where(
+            RoleAssignment.user_id == user_id,
+            RoleAssignment.workspace_id == session.workspace_id,
+            Role.require_mfa.is_(True),
+            or_(
+                RoleAssignment.company_id.is_(None),
+                RoleAssignment.company_id == session.company_id,
+            ),
+        )
+        .limit(1)
+    )
+    return db.execute(stmt).first() is not None
+
+
 def list_roles(db: Session) -> list[tuple[Role, list[str]]]:
     roles = db.execute(select(Role).order_by(Role.name.asc())).scalars().all()
     result: list[tuple[Role, list[str]]] = []
@@ -89,13 +113,21 @@ def list_user_roles(
     db: Session, scope: TenantScope, user_id: UUID
 ) -> list[tuple[RoleAssignment, Role]]:
     _user_in_scope(db, scope, user_id)
+    conditions = [
+        RoleAssignment.user_id == user_id,
+        RoleAssignment.workspace_id == scope.workspace_id,
+    ]
+    if scope.company_id is not None:
+        conditions.append(
+            or_(
+                RoleAssignment.company_id.is_(None),
+                RoleAssignment.company_id == scope.company_id,
+            )
+        )
     rows = db.execute(
         select(RoleAssignment, Role)
         .join(Role, Role.id == RoleAssignment.role_id)
-        .where(
-            RoleAssignment.user_id == user_id,
-            RoleAssignment.workspace_id == scope.workspace_id,
-        )
+        .where(*conditions)
         .order_by(RoleAssignment.created_at.asc())
     ).all()
     return [(a, r) for a, r in rows]
@@ -107,6 +139,7 @@ def assign_role(
     user_id: UUID,
     role_code: str,
     company_id: UUID | None = None,
+    reason: str | None = None,
 ) -> tuple[RoleAssignment, Role]:
     user = _user_in_scope(db, scope, user_id)
     role = db.execute(select(Role).where(Role.code == role_code)).scalar_one_or_none()
@@ -154,6 +187,7 @@ def assign_role(
             entity_id=str(user.id),
             before={"roles": sorted(before_roles)},
             after={"roles": after_roles, "role_code": role.code},
+            reason=reason,
             request_id=get_correlation_id(),
             source="api",
         )
@@ -172,7 +206,19 @@ def _assigned_role_codes(db: Session, scope: TenantScope, user_id: UUID) -> list
             RoleAssignment.workspace_id == scope.workspace_id,
         )
     )
+    if scope.company_id is not None:
+        stmt = stmt.where(
+            or_(
+                RoleAssignment.company_id.is_(None),
+                RoleAssignment.company_id == scope.company_id,
+            )
+        )
     return list(db.execute(stmt).scalars().all())
+
+
+def role_exists(db: Session, role_code: str) -> bool:
+    stmt = select(Role.id).where(Role.code == role_code)
+    return db.execute(stmt).first() is not None
 
 
 def permissions_for_role(db: Session, role_code: str) -> set[str]:
@@ -188,4 +234,6 @@ __all__ = [
     "list_roles",
     "list_user_roles",
     "permissions_for_role",
+    "requires_mfa",
+    "role_exists",
 ]

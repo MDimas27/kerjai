@@ -69,3 +69,21 @@ def test_mask_sensitive_nested() -> None:
     assert masked["outer"][0]["api_key"] == MASK
     assert masked["outer"][0]["safe"] == 1
     assert masked["password"] == MASK
+
+def test_audit_events_forbid_orm_mutation(db_session: Session) -> None:
+    import pytest
+
+    service = AuditService(db_session)
+    event = service.write(
+        AuditEventDraft(actor="a@example.com", action="create", entity="x", entity_id="1")
+    )
+    db_session.commit()
+    event.reason = "changed"
+    with pytest.raises(RuntimeError):
+        db_session.commit()
+    db_session.rollback()
+    stored = db_session.execute(select(AuditEvent)).scalar_one()
+    db_session.delete(stored)
+    with pytest.raises(RuntimeError):
+        db_session.commit()
+    db_session.rollback()

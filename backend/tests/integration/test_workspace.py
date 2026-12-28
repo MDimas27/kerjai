@@ -226,3 +226,43 @@ def test_company_create_with_invalid_currency_schema() -> None:
             base_currency="XX",
             timezone="Asia/Jakarta",
         )
+
+def test_company_workspace_activate_cycle_and_null_patch(db_session: Session, make_client) -> None:
+    scope_a, _, ws_a, _, co_a = _seed(db_session)
+    client = make_client(scope_a)
+    bad = client.patch(f"/api/v1/companies/{co_a.id}", json={"display_name": None})
+    assert bad.status_code == 422
+    ok = client.patch(f"/api/v1/companies/{co_a.id}", json={"address": None})
+    assert ok.status_code == 200
+    deact = client.post(f"/api/v1/companies/{co_a.id}/deactivate", json={"reason": "x"})
+    assert deact.json()["status"] == "INACTIVE"
+    act = client.post(f"/api/v1/companies/{co_a.id}/activate", json={"reason": "y"})
+    assert act.status_code == 200 and act.json()["status"] == "ACTIVE"
+    wd = client.post("/api/v1/workspace/deactivate", json={"reason": "x"})
+    assert wd.json()["status"] == "INACTIVE"
+    wa = client.post("/api/v1/workspace/activate", json={"reason": "y"})
+    assert wa.status_code == 200 and wa.json()["status"] == "ACTIVE"
+    assert db_session.get(Workspace, ws_a.id) is not None
+
+
+def test_branch_must_match_session_company_and_list_filtered(
+    db_session: Session, make_client
+) -> None:
+    scope_a, _, ws_a, _, co_a = _seed(db_session)
+    other_co = Company(
+        workspace_id=ws_a.id,
+        legal_name="PT A2",
+        display_name="A2",
+        base_currency="IDR",
+        timezone="Asia/Jakarta",
+    )
+    db_session.add(other_co)
+    db_session.commit()
+    client = make_client(scope_a)
+    bad = client.post("/api/v1/branches", json={"company_id": str(other_co.id), "name": "X"})
+    assert bad.status_code == 403
+    assert bad.json()["error"]["code"] == "TENANT_SCOPE_VIOLATION"
+    ok = client.post("/api/v1/branches", json={"company_id": str(co_a.id), "name": "B1"})
+    assert ok.status_code == 201
+    listing = client.get("/api/v1/branches").json()
+    assert [b["name"] for b in listing] == ["B1"]

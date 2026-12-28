@@ -43,10 +43,13 @@ def _perms(*pairs: tuple[str, tuple[str, ...]]) -> set[str]:
 class RoleSeed:
     name: str
     permissions: set[str]
+    require_mfa: bool = False
 
 
+# TODO-DECISION(OD-22): require_mfa is a policy seam only for sensitive roles;
+# no MFA factor mechanism is implemented until PO decides.
 STANDARD_ROLES: dict[str, RoleSeed] = {
-    "owner": RoleSeed("Owner", set(all_permissions())),
+    "owner": RoleSeed("Owner", set(all_permissions()), require_mfa=True),
     "admin": RoleSeed(
         "Admin",
         _perms(
@@ -58,6 +61,7 @@ STANDARD_ROLES: dict[str, RoleSeed] = {
             ("master_data", ("view", "create", "update", "admin", "export")),
             ("audit", ("view",)),
         ),
+        require_mfa=True,
     ),
     "finance": RoleSeed("Finance", {"master_data.view", "audit.view"}),
     "sales": RoleSeed(
@@ -79,10 +83,14 @@ def seed_roles(db: Session) -> dict[str, Role]:
     for code, spec in STANDARD_ROLES.items():
         role = existing.get(code)
         if role is None:
-            role = Role(code=code, name=spec.name, is_system=True)
+            role = Role(
+                code=code, name=spec.name, is_system=True, require_mfa=spec.require_mfa
+            )
             db.add(role)
             db.flush()
             existing[code] = role
+        elif role.require_mfa != spec.require_mfa:
+            role.require_mfa = spec.require_mfa
         current = set(
             db.execute(
                 select(RolePermission.permission_code).where(

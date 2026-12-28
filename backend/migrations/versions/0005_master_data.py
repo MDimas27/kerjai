@@ -14,17 +14,30 @@ branch_labels = None
 depends_on = None
 
 
-def _tenant_cols(code_len: int = 64) -> list[sa.Column]:
+def _tenant_base_cols() -> list[sa.Column]:
     return [
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
         sa.Column("workspace_id", sa.Uuid(), nullable=False),
         sa.Column("company_id", sa.Uuid(), nullable=False),
         sa.Column("branch_id", sa.Uuid(), nullable=True),
-        sa.Column("code", sa.String(length=code_len), nullable=False),
-        sa.Column("name", sa.String(length=200), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+    ]
+
+
+def _tenant_cols(code_len: int = 64) -> list[sa.Column]:
+    base = _tenant_base_cols()
+    return [
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        sa.Column("code", sa.String(length=code_len), nullable=False),
+        sa.Column("name", sa.String(length=200), nullable=False),
+        base[4],
+        base[5],
+        base[6],
     ]
 
 
@@ -44,9 +57,13 @@ def upgrade() -> None:
 
     op.create_table(
         "uom_conversion",
-        *_tenant_cols(),
-        sa.Column("from_uom_id", sa.Uuid(), sa.ForeignKey("uom.id"), nullable=False),
-        sa.Column("to_uom_id", sa.Uuid(), sa.ForeignKey("uom.id"), nullable=False),
+        *_tenant_base_cols(),
+        sa.Column(
+            "from_uom_id", sa.Uuid(), sa.ForeignKey("uom.id", ondelete="RESTRICT"), nullable=False
+        ),
+        sa.Column(
+            "to_uom_id", sa.Uuid(), sa.ForeignKey("uom.id", ondelete="RESTRICT"), nullable=False
+        ),
         sa.Column("factor", sa.Numeric(18, 6), nullable=False),
         sa.UniqueConstraint(
             "workspace_id",
@@ -73,7 +90,9 @@ def upgrade() -> None:
         "item",
         *_tenant_cols(),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("base_uom_id", sa.Uuid(), sa.ForeignKey("uom.id"), nullable=False),
+        sa.Column(
+            "base_uom_id", sa.Uuid(), sa.ForeignKey("uom.id", ondelete="RESTRICT"), nullable=False
+        ),
         _unique_code("uq_item_code"),
     )
     _tenant_indexes("item")

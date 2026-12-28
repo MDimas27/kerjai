@@ -3,6 +3,7 @@
 import uuid
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenant_context import TenantScope
@@ -172,3 +173,17 @@ def test_security_events_visible_in_workspace_scope(
     assert resp.json()["data"][0]["event_type"] == "LOGIN_SUCCESS"
     assert resp.json()["data"][0]["actor_email"] == "owner@example.com"
     _ = TestClient
+
+def test_audit_export_writes_export_event(db_session: Session, make_client) -> None:
+    scope_a, _ = _seed(db_session)
+    _write(db_session, scope_a, "company", "update")
+    client = make_client(scope_a)
+    exported = client.get("/api/v1/audit/events?format=csv")
+    assert exported.status_code == 200
+    export_event = db_session.execute(
+        select(AuditEvent).where(AuditEvent.action == "export")
+    ).scalar_one()
+    assert export_event.entity == "audit_event"
+    assert export_event.actor == scope_a.actor_label
+    assert export_event.after is not None and export_event.after["count"] == 1
+    assert export_event.request_id

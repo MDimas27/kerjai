@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Query
@@ -37,4 +38,5 @@ def meta_for(
         "page_size": params.page_size,
         "total": total,
         "filters_applied": filters or {},
+        "as_of": datetime.now(UTC).isoformat(),
     }

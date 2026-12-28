@@ -305,7 +305,15 @@ def update_entity(
     schema = cfg.update_schema
     data = validate_payload(schema, payload)
     changes = data.model_dump(exclude_unset=True)
-    if "code" in changes and changes["code"] is not None:
+    for required_field in ("code", "name", "base_uom_id"):
+        if required_field in changes and changes[required_field] is None:
+            raise AppError(
+                "VALIDATION_FAILED",
+                "Field wajib tidak boleh null.",
+                422,
+                [{"field": required_field, "issue": "null_not_allowed"}],
+            )
+    if "code" in changes:
         changes["code"] = ensure_unique_code(
             db,
             cfg.model,
@@ -314,8 +322,6 @@ def update_entity(
             code=str(changes["code"]),
             exclude_id=obj.id,
         )
-    elif "code" in changes:
-        changes.pop("code")
     _validate_hooks(db, scope, cfg, changes, existing_id=obj.id)
     before = _snapshot(cfg, obj)
     for field, value in changes.items():

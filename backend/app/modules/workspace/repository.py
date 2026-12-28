@@ -46,12 +46,13 @@ class BranchRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def list_for_workspace(self, workspace_id: UUID) -> list[Branch]:
-        stmt = (
-            select(Branch)
-            .where(Branch.workspace_id == workspace_id)
-            .order_by(Branch.created_at.asc())
-        )
+    def list_for_workspace(
+        self, workspace_id: UUID, company_id: UUID | None = None
+    ) -> list[Branch]:
+        stmt = select(Branch).where(Branch.workspace_id == workspace_id)
+        if company_id is not None:
+            stmt = stmt.where(Branch.company_id == company_id)
+        stmt = stmt.order_by(Branch.created_at.asc())
         return list(self.db.execute(stmt).scalars().all())
 
     def get(self, workspace_id: UUID, branch_id: UUID) -> Branch | None:

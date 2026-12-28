@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, String, Text, Uuid
+from sqlalchemy import JSON, DateTime, String, Text, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -44,6 +44,10 @@ class AuditEvent(UUIDPrimaryKeyMixin, Base):
     )
 
 
+def _forbid_mutation(*_: object, **__: object) -> None:
+    raise RuntimeError("audit events are append-only (FR-100 AC-3; INV-27)")
+
+
 class SecurityEvent(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "security_event"
 
@@ -64,3 +68,11 @@ class SecurityEvent(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
+
+
+# Append-only guards at the ORM layer (defense in depth in addition to the
+# absence of update/delete service methods). DB-level grant/trigger hardening
+# remains an operational checklist item.
+for _model in (AuditEvent, SecurityEvent):
+    event.listen(_model, "before_update", _forbid_mutation)
+    event.listen(_model, "before_delete", _forbid_mutation)

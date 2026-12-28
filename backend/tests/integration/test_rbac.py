@@ -239,3 +239,25 @@ def test_cross_tenant_role_assignment_denied(
     )
     assert resp.status_code == 404
     assert uuid.UUID(other_ws.id.hex if hasattr(other_ws.id, "hex") else str(other_ws.id))
+
+def test_assign_role_records_reason(override_settings, client_factory, db_session: Session) -> None:
+    override_settings(**BOOT)
+    owner = client_factory()
+    owner.post(
+        "/api/v1/auth/setup/bootstrap",
+        json=BOOTSTRAP_BODY,
+        headers={"X-Bootstrap-Token": "boot-token"},
+    )
+    csrf = _login(owner, "owner@example.com", "BootstrapPassw0rd!")
+    staff = client_factory()
+    staff_id = _invite_and_accept(owner, csrf, staff)
+    resp = owner.post(
+        f"/api/v1/identity/users/{staff_id}/role-assignments",
+        json={"role_code": "sales", "reason": "penugasan sales"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert resp.status_code == 201
+    event = db_session.execute(
+        select(AuditEvent).where(AuditEvent.action == "assign_role")
+    ).scalars().first()
+    assert event is not None and event.reason == "penugasan sales"

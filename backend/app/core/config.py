@@ -5,9 +5,19 @@ rate limits and password policy MUST be decided by the PO (Q5, brief §8;
 TODO-DECISION(Q5)). Do not treat them as business rules.
 """
 
+import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PRODUCTION_REQUIRED_ENV = (
+    "KERJAI_SESSION_TTL_MINUTES",
+    "KERJAI_SESSION_IDLE_TIMEOUT_MINUTES",
+    "KERJAI_LOGIN_RATE_LIMIT_MAX_ATTEMPTS",
+    "KERJAI_LOGIN_RATE_LIMIT_WINDOW_SECONDS",
+    "KERJAI_PASSWORD_MIN_LENGTH",
+)
 
 
 class Settings(BaseSettings):
@@ -33,6 +43,20 @@ class Settings(BaseSettings):
     bootstrap_token: str | None = None
     bootstrap_admin_password: str | None = None
     cors_origins: str = ""
+
+    @model_validator(mode="after")
+    def _production_guard(self) -> "Settings":
+        # M-5: fail-closed for production - no silent insecure defaults.
+        if self.environment == "production":
+            if not self.cookie_secure:
+                raise ValueError("cookie_secure wajib true pada environment production")
+            missing = [key for key in PRODUCTION_REQUIRED_ENV if not os.environ.get(key)]
+            if missing:
+                raise ValueError(
+                    "Nilai keamanan Q5 wajib diset eksplisit di production: "
+                    + ", ".join(missing)
+                )
+        return self
 
 
 @lru_cache
