@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from collections.abc import Iterator
+from typing import Annotated, Any, BinaryIO
 from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -31,7 +33,20 @@ def _guard(code: str):  # type: ignore[no-untyped-def]
     return permission_guard(code, get_current_scope)
 
 
-@router.post("", response_model=DocumentRead, status_code=201)
+def _stream_file(handle: BinaryIO) -> Iterator[bytes]:
+    try:
+        while chunk := handle.read(64 * 1024):
+            yield chunk
+    finally:
+        handle.close()
+
+
+@router.post(
+    "",
+    response_model=DocumentRead,
+    status_code=201,
+    responses={200: {"model": DocumentRead, "description": "Idempotent replay"}},
+)
 def upload_document(
     response: Response,
     db: DbSession,
@@ -111,10 +126,10 @@ def download_document(
     db: DbSession,
     scope: Annotated[TenantScope, Depends(_guard("document.export"))],
 ) -> Response:
-    doc, data = service.download_document(db, scope, document_id)
+    doc, handle = service.download_document(db, scope, document_id)
     filename = quote(doc.name)
-    return Response(
-        content=data,
+    return StreamingResponse(
+        _stream_file(handle),
         media_type=doc.mime_type,
         headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
@@ -123,6 +138,8 @@ def download_document(
     )
 
 
+# DEVIATION (R2-11): If-Match optimistic concurrency not implemented in R0;
+# tracked in 01-plan.md §13 until PO decides.
 @router.patch("/{document_id}", response_model=DocumentRead)
 def update_document(
     document_id: UUID,

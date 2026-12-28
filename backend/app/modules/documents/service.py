@@ -13,6 +13,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from io import BytesIO
+from typing import BinaryIO
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -127,6 +128,13 @@ def upload_document(
             422,
             [{"field": "Idempotency-Key", "issue": "required"}],
         )
+    if len(key) > 128:
+        raise AppError(
+            "VALIDATION_FAILED",
+            "Idempotency-Key maksimal 128 karakter.",
+            422,
+            [{"field": "Idempotency-Key", "issue": "too_long"}],
+        )
     clean_name = name.strip()
     if not clean_name:
         raise AppError(
@@ -135,6 +143,22 @@ def upload_document(
             422,
             [{"field": "name", "issue": "required"}],
         )
+    if len(clean_name) > 255:
+        raise AppError(
+            "VALIDATION_FAILED",
+            "Nama dokumen maksimal 255 karakter.",
+            422,
+            [{"field": "name", "issue": "too_long"}],
+        )
+    clean_classification = classification.strip() if classification is not None else None
+    if clean_classification is not None and len(clean_classification) > 100:
+        raise AppError(
+            "VALIDATION_FAILED",
+            "Klasifikasi maksimal 100 karakter.",
+            422,
+            [{"field": "classification", "issue": "too_long"}],
+        )
+    classification = clean_classification or None
     settings = get_settings()
     mime = _normalize_mime(content_type)
     if mime not in settings.allowed_upload_mime_set:
@@ -192,6 +216,13 @@ def upload_document(
             "IDEMPOTENCY_CONFLICT",
             "Idempotency-Key sudah digunakan untuk payload berbeda.",
             409,
+            [
+                {
+                    "field": "Idempotency-Key",
+                    "issue": "conflict",
+                    "existing_document_id": str(existing.id),
+                }
+            ],
         )
 
     storage = _storage()
@@ -257,6 +288,13 @@ def upload_document(
                 "IDEMPOTENCY_CONFLICT",
                 "Idempotency-Key sudah digunakan untuk payload berbeda.",
                 409,
+                [
+                    {
+                        "field": "Idempotency-Key",
+                        "issue": "conflict",
+                        "existing_document_id": str(raced.id),
+                    }
+                ],
             ) from None
         raise
     except Exception:
@@ -313,13 +351,12 @@ def list_versions(db: Session, scope: TenantScope, document_id: UUID) -> list[Do
 
 def download_document(
     db: Session, scope: TenantScope, document_id: UUID
-) -> tuple[Document, bytes]:
+) -> tuple[Document, BinaryIO]:
     doc = get_document(db, scope, document_id)
     if doc.status != STATUS_ACTIVE:
         raise AppError("NOT_FOUND", "Dokumen tidak ditemukan.", 404)
     try:
-        with _storage().open(doc.storage_key) as handle:
-            data = handle.read()
+        handle = _storage().open(doc.storage_key)
     except (FileNotFoundError, ValueError) as exc:
         raise AppError("NOT_FOUND", "File dokumen tidak ditemukan.", 404) from exc
     # FR-090 AC-6: audit download (default safe: all downloads audited).
@@ -335,7 +372,7 @@ def download_document(
         },
     )
     db.commit()
-    return doc, data
+    return doc, handle
 
 
 def update_metadata(
@@ -358,12 +395,23 @@ def update_metadata(
         )
     before = _doc_snapshot(doc)
     if "name" in changes:
-        doc.name = str(changes["name"]).strip()
+        stripped_name = str(changes["name"]).strip()
+        if not stripped_name:
+            raise AppError(
+                "VALIDATION_FAILED",
+                "Nama dokumen wajib diisi.",
+                422,
+                [{"field": "name", "issue": "required"}],
+            )
+        doc.name = stripped_name
     if "description" in changes:
         doc.description = changes["description"]
     if "classification" in changes:
         # TODO-DECISION(OD-21): metadata only, no routing policy.
-        doc.classification = changes["classification"]
+        classification_value = changes["classification"]
+        if classification_value is not None:
+            classification_value = str(classification_value).strip() or None
+        doc.classification = classification_value
     _audit(
         db,
         scope,
@@ -383,6 +431,14 @@ def deactivate_document(
     """Soft deactivate only; no DELETE (FR-090 AC-5; TODO-DECISION(OD-20))."""
 
     doc = get_document(db, scope, document_id)
+    clean_reason = reason.strip()
+    if not clean_reason:
+        raise AppError(
+            "VALIDATION_FAILED",
+            "Alasan penonaktifan wajib diisi.",
+            422,
+            [{"field": "reason", "issue": "required"}],
+        )
     if doc.status == STATUS_INACTIVE:
         raise AppError(
             "STATE_TRANSITION_INVALID",
@@ -398,7 +454,7 @@ def deactivate_document(
         document_id=doc.id,
         before=before,
         after=_doc_snapshot(doc),
-        reason=reason,
+        reason=clean_reason,
     )
     db.commit()
     db.refresh(doc)

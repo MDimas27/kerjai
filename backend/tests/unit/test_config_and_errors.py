@@ -25,9 +25,16 @@ def test_production_requires_secure_cookie_and_explicit_q5(monkeypatch) -> None:
     monkeypatch.setenv("KERJAI_LOGIN_RATE_LIMIT_MAX_ATTEMPTS", "5")
     monkeypatch.setenv("KERJAI_LOGIN_RATE_LIMIT_WINDOW_SECONDS", "900")
     monkeypatch.setenv("KERJAI_PASSWORD_MIN_LENGTH", "12")
+    monkeypatch.setenv("KERJAI_DOCUMENT_STORAGE_ROOT", "/var/lib/kerjai/documents")
+    monkeypatch.setenv("KERJAI_MAX_UPLOAD_BYTES", "10485760")
+    monkeypatch.setenv("KERJAI_ALLOWED_UPLOAD_MIMES", "application/pdf")
     settings = Settings(environment="production", cookie_secure=True, _env_file=None)
     assert settings.environment == "production"
     assert settings.cookie_secure is True
+    # Q10 must be explicit in production too (R2-06)
+    monkeypatch.delenv("KERJAI_MAX_UPLOAD_BYTES")
+    with pytest.raises(ValueError):
+        Settings(environment="production", cookie_secure=True, _env_file=None)
 
 
 def test_correlation_id_is_sanitized() -> None:

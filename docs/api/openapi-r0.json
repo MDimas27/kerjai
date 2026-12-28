@@ -3678,6 +3678,16 @@
               }
             }
           },
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {

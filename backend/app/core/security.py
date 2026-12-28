@@ -21,6 +21,24 @@ from starlette.responses import Response
 from app.core.config import get_settings
 from app.core.errors import AppError, error_response
 
+BODY_OVERHEAD_BYTES = 1_048_576
+
+
+class RequestBodyLimitMiddleware(BaseHTTPMiddleware):
+    """R2-10: reject oversized declared bodies before multipart parsing."""
+
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        settings = get_settings()
+        limit = settings.max_upload_bytes + BODY_OVERHEAD_BYTES
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > limit:
+            return error_response(
+                "PAYLOAD_TOO_LARGE", "Ukuran permintaan melebihi batas.", 413
+            )
+        return await call_next(request)
+
 _hasher = PasswordHasher()  # argon2id is the default in argon2-cffi
 
 SESSION_COOKIE = "kerjai_session"

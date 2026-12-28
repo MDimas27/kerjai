@@ -341,3 +341,80 @@ def test_idempotency_race_replays_and_cleans_orphan(
     assert replay.json()["id"] == first.json()["id"]
     files = [p for p in tmp_path.iterdir() if p.is_file()]
     assert len(files) == 1
+
+def test_permission_denied_view_endpoints_and_cross_tenant_all_routes(
+    db_session: Session, make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    owner_scope = _scope()
+    owner = make_client(owner_scope)
+    doc_id = _upload(owner, key="r201-1").json()["id"]
+
+    no_perms = make_client(
+        _scope(
+            frozenset(),
+            workspace_id=owner_scope.workspace_id,
+            company_id=owner_scope.company_id,
+        )
+    )
+    assert no_perms.get("/api/v1/documents").status_code == 403
+    assert no_perms.get(f"/api/v1/documents/{doc_id}").status_code == 403
+    assert no_perms.get(f"/api/v1/documents/{doc_id}/versions").status_code == 403
+
+    other_ws = make_client(_scope())
+    assert other_ws.get(f"/api/v1/documents/{doc_id}/download").status_code == 404
+    assert other_ws.patch(f"/api/v1/documents/{doc_id}", json={"name": "X"}).status_code == 404
+    assert other_ws.post(
+        f"/api/v1/documents/{doc_id}/deactivate", json={"reason": "x"}
+    ).status_code == 404
+
+    other_company = make_client(
+        _scope(workspace_id=owner_scope.workspace_id, company_id=uuid.uuid4())
+    )
+    assert other_company.get(f"/api/v1/documents/{doc_id}/versions").status_code == 404
+    assert other_company.get(f"/api/v1/documents/{doc_id}/download").status_code == 404
+    assert other_company.patch(
+        f"/api/v1/documents/{doc_id}", json={"name": "X"}
+    ).status_code == 404
+    assert other_company.post(
+        f"/api/v1/documents/{doc_id}/deactivate", json={"reason": "x"}
+    ).status_code == 404
+
+
+def test_whitespace_and_length_validation(
+    make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    client = make_client(_scope())
+    doc_id = _upload(client, key="r202-1").json()["id"]
+    blank_patch = client.patch(f"/api/v1/documents/{doc_id}", json={"name": "   "})
+    assert blank_patch.status_code == 422
+    blank_reason = client.post(
+        f"/api/v1/documents/{doc_id}/deactivate", json={"reason": "   "}
+    )
+    assert blank_reason.status_code == 422
+
+    long_name = _upload(client, key="r203-1", name="x" * 256)
+    assert long_name.status_code == 422
+    long_key = _upload(client, key="k" * 129)
+    assert long_key.status_code == 422
+    long_class = _upload(client, key="r203-2", classification="c" * 101)
+    assert long_class.status_code == 422
+
+
+def test_body_limit_middleware_rejects_oversized_declared_content_length(
+    make_client, override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path), **SMALL_LIMIT)
+    client = make_client(_scope())
+    resp = client.post(
+        "/api/v1/documents",
+        content=b"x",
+        headers={
+            "Content-Length": "5000000",
+            "Idempotency-Key": "big-1",
+            "Content-Type": "text/plain",
+        },
+    )
+    assert resp.status_code == 413
+    assert resp.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
