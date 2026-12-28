@@ -70,3 +70,45 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm run test -- --run
+      - name: Build
+        run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: kerjai
+          POSTGRES_USER: kerjai
+          POSTGRES_PASSWORD: kerjai_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kerjai -d kerjai"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      KERJAI_E2E_PYTHON: python
+      KERJAI_E2E_DATABASE_URL: postgresql+psycopg://kerjai:kerjai_ci@127.0.0.1:5432/kerjai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.24.0"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Playwright chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: E2E tests
+        working-directory: frontend
+        run: npm run e2e
