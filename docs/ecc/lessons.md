@@ -28,3 +28,5 @@ Dibaca agent di awal sesi (docs/00-document-map.md §5). Jangan edit entri lama.
 2026-12-29 | T-20261229-r0-backup-restore | Nilai path dari manifest arsip tetap input tidak tepercaya; validasi terhadap .. dan path absolut sebelum dipakai | Guard PurePosixPath untuk database.file/doc.path + test traversal
 2026-12-29 | T-20261229-r0-backup-restore | Replay Idempotency-Key pada resource deployment-level harus terikat scope pemanggil dan tahan race unique constraint | Bandingkan scope+kind; tangkap IntegrityError → replay/409 IDEMPOTENCY_CONFLICT
 2026-12-29 | T-20261229-r0-backup-restore | Fitur dengan TODO-DECISION blocking (enkripsi OQ1) harus fail-closed: status gagal jujur + alasan ter-redaksi, dan Gate 2 ditandai HOLD bukan selesai | Guard fail-closed + catat residual; jangan menandai VERIFIED sebelum syarat keamanan terpenuhi
+
+2026-12-29 | T-20261229-r0-backup-restore | Keputusan PO dapat diberikan saat Gate 2 dan mengubah status OQ dari OPEN menjadi DECIDED tanpa implementasi menyusul otomatis | Catat keputusan di plan/laporan + buka follow-up eksplisit; jangan klaim acceptance criteria yang belum diimplementasikan

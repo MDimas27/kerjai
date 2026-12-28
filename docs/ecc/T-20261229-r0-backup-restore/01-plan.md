@@ -6,7 +6,7 @@
 | Tanggal | 29 Desember 2026 |
 | Brief | docs/ecc/T-20261229-r0-backup-restore/00-brief.md |
 | Stage | PLAN (Gate 1) |
-| Status | DISETUJUI — Gate 1 ACC; S-6 tetap BLOCKED sampai keputusan OQ1 |
+| Status | DISETUJUI — Gate 1 ACC; Gate 2: SETUJU MERGE + OQ1 = Opsi (a) (29 Des 2026); S-6 siap dieksekusi sebagai follow-up (lihat §15) |
 
 ## 1. Ringkasan pendekatan
 
@@ -174,7 +174,7 @@ def decrypt_file(src: Path, key_path: Path, out_dir: Path) -> Path
 | S-3 | DONE | `backend/app/modules/backup/{verify,drill,service}.py`, `backend/tests/unit/test_backup_verify_drill.py`, `backend/tests/integration/test_backup_drill.py` | `pytest ...` → 5 passed (verify/drill unit+integration); `ruff` OK; `mypy` OK | Verifikasi checksum/manifest/dokumen (AC-6); restore drill terisolasi (temp dir, `filter="data"`, path traversal ditolak, data live tidak tersentuh) + durasi aktual; fail-closed bila belum ada backup `VERIFIED`+`ENCRYPTED` (OQ1); test sintetis drill happy path |
 | S-4 | DONE | `backend/app/modules/backup/router.py`, `backend/app/main.py`, `backend/tests/integration/test_backup_api.py` | `pytest tests/integration/test_backup_api.py -o addopts="" -q` → 2 passed (8 test total? 2 fungsi dengan banyak assertion); `ruff` OK; `mypy` OK | Endpoint `/api/v1/backup/status`, `/runs` (GET/POST), `/restore-drill` (POST) + `Idempotency-Key` wajib; 401/403 matrix; replay 200; key lintas-kind 409; audit `backup`/`restore_drill`; fail-closed `FAILED` ter-redaksi |
 | S-5 | DONE | `backend/app/modules/system_health/service.py`, `backend/tests/unit/test_system_health_service.py`, `docs/api/openapi-r0.json` (59 path), `docs/api/README.md`, `docs/data-dictionary/README.md`, `docs/runbooks/backup-restore.md`, `docs/ux/mockups/README.md` | test system health 14 passed (unit+integration); OpenAPI 59 path; `ruff`/`mypy` OK | Komponen `backup` health: `NOT_CONFIGURED` (belum ada run) / `DEGRADED` (gagal) / `OK` (VERIFIED+ENCRYPTED) tanpa ambang RPO (OD-08); runbook backup/restore + cron placeholder; registry `SCR-BACKUP-01` TANPA MOCKUP |
-| S-6 | BLOCKED | — (tidak dieksekusi) | — | **BLOCKED — `TODO-DECISION(OQ1)`**: keputusan PO/ADR enkripsi+key recovery belum ada; fail-closed guard aktif (semua backup `FAILED`, tidak pernah `VERIFIED`); tidak ada dependency `cryptography` ditambahkan |
+| S-6 | BLOCKED → UNBLOCKED (follow-up) | — (tidak dieksekusi pada rangkaian commit ini) | — | **BLOCKED saat execute — `TODO-DECISION(OQ1)`**; pada Gate 2 PO memilih **Opsi (a)** (lihat §15): S-6 kini siap dieksekusi sebagai follow-up; sampai itu guard fail-closed aktif (semua backup `FAILED`, tidak pernah `VERIFIED`); `cryptography` belum ditambahkan |
 | SP-1 | DONE | S-1..S-5 (S-6 BLOCKED) | Backend full suite + OpenAPI 59 path hijau | Lane Aman boleh dimulai; TS-13 belum penuh sampai S-6 disetujui (deviasi tercatat) |
 | A-1 | DONE | `frontend/lib/{types,i18n,permissions,mocks/handlers}.ts`, `frontend/tests/lib/{mocks-contract,i18n-permissions}.test.ts` | Vitest total frontend → 36 passed; eslint/tsc OK | Kontrak BackupRun/BackupStatus; nav `Backup & Restore` (`backup.view`); MSW handlers status/runs/trigger/drill; mock owner+admin punya `backup.view/run`; contract test |
 | A-2 | DONE | `frontend/features/backup/BackupView.tsx`, `frontend/app/(workspace)/settings/backup/page.tsx`, `frontend/tests/components/BackupView.test.tsx` | Vitest BackupView 6 test (owner aksi, view-only tanpa tombol, tanpa `backup.view` state permission tanpa API, empty, loading, error); `npm run build` OK (route `/settings/backup`) | Status last backup/drill, tabel run (FAILED fail-closed + alasan ter-redaksi), tombol aksi dengan konfirmasi + `Idempotency-Key`, i18n penuh |
@@ -214,3 +214,10 @@ def decrypt_file(src: Path, key_path: Path, out_dir: Path) -> Path
 - **R2-6 (LOW):** runbook §3/§5 disinkronkan dengan field manifest dan `result_summary` aktual.
 - **R2-7 (LOW):** query filter `kind`/`status` divalidasi enum (`422` untuk nilai tidak dikenal); test ditambahkan; OpenAPI snapshot diregenerasi (59 path).
 - Validasi ulang: backend `pytest` → 133 passed; ruff OK; mypy OK; OpenAPI 59 path; frontend vitest 37 passed; playwright 9 passed.
+
+## 15. Gate 2 — Keputusan Manusia (29 Desember 2026)
+
+- **SETUJU MERGE** untuk scope S-1..S-5 + A-1..A-3 (tree pada commit `ca49c25`; review APPROVE Round 2 + verifikasi `ca49c25`).
+- **OQ1 = Opsi (a)** sesuai rekomendasi brief §8: AEAD `cryptography` (AES-256-GCM; versi pinned exact + verifikasi lisensi saat execute — INV-32), key file di luar `backup_root` (`KERJAI_BACKUP_ENCRYPTION_KEY_PATH`), key recovery = prosedur salinan key terpisah terdokumentasi + diuji (FR-102 AC-1/AC-5; US-072).
+- **Konsekuensi:** S-6 belum dieksekusi pada rangkaian commit ini dan menjadi **follow-up execution**: tambah `cryptography` pinned, `crypto.py`, alur backup `VERIFIED` + `ENCRYPTED`, drill decrypt + validasi, runbook + test key recovery, ADR keputusan enkripsi/key recovery. Sampai S-6 selesai: FR-102 AC-1/AC-5 belum terpenuhi, TS-13 parsial, guard fail-closed tetap aktif; jangan jalankan backup produksi sebagai backup terenkripsi.
+- **Gate 2:** READY — disetujui manusia; merge/push/PR dilakukan manusia (tidak ada auto-merge/deploy).

@@ -8,7 +8,7 @@
 - Root dokumen: `KERJAI_DOCUMENT_STORAGE_ROOT` (volume `kerjai_documents`).
 - Database: PostgreSQL 18.7 (produksi/CI) atau SQLite (dev/test).
 - Akses: permission `backup.view` / `backup.run` (skeleton Owner/Admin — Q9 IT Admin menunggu PO).
-- **Enkripsi (FR-102 AC-1/AC-5):** `KERJAI_BACKUP_ENCRYPTION_ALGORITHM=none` secara default → **fail-closed**: run backup berstatus `FAILED` dan tidak pernah `VERIFIED` sampai PO/ADR memutuskan algoritma + manajemen kunci + prosedur key recovery (OQ1; step S-6 masih BLOCKED).
+- **Enkripsi (FR-102 AC-1/AC-5):** `KERJAI_BACKUP_ENCRYPTION_ALGORITHM=none` secara default → **fail-closed**: run backup berstatus `FAILED` dan tidak pernah `VERIFIED` sampai S-6 dieksekusi. PO sudah memutuskan **OQ1 = Opsi (a)** (Gate 2, 29 Des 2026): AEAD `cryptography` pinned + key file di luar `backup_root` + key recovery salinan key terpisah; implementasi S-6 = follow-up.
 
 ## 2. Trigger backup
 
