@@ -40,9 +40,30 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     csrf_enabled: bool = True
     max_import_bytes: int = 1_048_576
+
+    # TODO-DECISION(Q10): document upload limits/MIME allowlist are development
+    # placeholders; the PO must set production values (AGENTS.md §4). Do not
+    # treat these numbers as business rules.
+    document_storage_root: str = "./data/documents"
+    max_upload_bytes: int = 10_485_760
+    allowed_upload_mimes: str = (
+        "application/pdf,image/png,image/jpeg,text/plain,text/csv"
+    )
+    # FR-090 AC-3 "malware scanning bila tersedia": seam only, no AV engine in
+    # the ARD stack (§1.1).
+    malware_scan_enabled: bool = False
+
     bootstrap_token: str | None = None
     bootstrap_admin_password: str | None = None
     cors_origins: str = ""
+
+    @property
+    def allowed_upload_mime_set(self) -> frozenset[str]:
+        return frozenset(
+            item.strip().lower()
+            for item in self.allowed_upload_mimes.split(",")
+            if item.strip()
+        )
 
     @model_validator(mode="after")
     def _production_guard(self) -> "Settings":

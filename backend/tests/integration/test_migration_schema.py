@@ -42,6 +42,10 @@ def test_migrated_schema_supports_uom_conversion_and_item() -> None:
         url = f"sqlite:///{db_path.as_posix()}"
     _run_migrations(url)
     engine = create_engine(url, future=True)
+    from sqlalchemy import inspect
+
+    tables = set(inspect(engine).get_table_names())
+    assert {"document", "document_version", "document_link"} <= tables
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     db = factory()
     try:

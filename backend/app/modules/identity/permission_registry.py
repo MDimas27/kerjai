@@ -24,6 +24,7 @@ RESOURCES: tuple[str, ...] = (
     "role",
     "master_data",
     "audit",
+    "document",
 )
 
 
@@ -60,19 +61,43 @@ STANDARD_ROLES: dict[str, RoleSeed] = {
             ("role", ("view", "create", "update", "admin")),
             ("master_data", ("view", "create", "update", "admin", "export")),
             ("audit", ("view",)),
+            ("document", ("view", "create", "update", "admin", "export")),
         ),
         require_mfa=True,
     ),
-    "finance": RoleSeed("Finance", {"master_data.view", "audit.view"}),
+    "finance": RoleSeed(
+        "Finance", {"master_data.view", "audit.view", "document.view", "document.create"}
+    ),
     "sales": RoleSeed(
-        "Sales", {"master_data.view", "master_data.create", "master_data.update"}
+        "Sales",
+        {
+            "master_data.view",
+            "master_data.create",
+            "master_data.update",
+            "document.view",
+            "document.create",
+        },
     ),
     "purchasing": RoleSeed(
-        "Purchasing", {"master_data.view", "master_data.create", "master_data.update"}
+        "Purchasing",
+        {
+            "master_data.view",
+            "master_data.create",
+            "master_data.update",
+            "document.view",
+            "document.create",
+        },
     ),
-    "warehouse": RoleSeed("Warehouse", {"master_data.view", "master_data.update"}),
-    "operations": RoleSeed("Operations", {"master_data.view", "audit.view"}),
-    "auditor": RoleSeed("Auditor", {"master_data.view", "audit.view", "audit.export"}),
+    "warehouse": RoleSeed(
+        "Warehouse", {"master_data.view", "master_data.update", "document.view"}
+    ),
+    "operations": RoleSeed(
+        "Operations", {"master_data.view", "audit.view", "document.view"}
+    ),
+    "auditor": RoleSeed(
+        "Auditor",
+        {"master_data.view", "audit.view", "audit.export", "document.view", "document.export"},
+    ),
 }
 
 
