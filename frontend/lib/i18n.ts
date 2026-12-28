@@ -9,6 +9,7 @@ export const messages: Record<string, string> = {
   "nav.masterData": "Master Data",
   "nav.audit": "Audit & Keamanan",
   "nav.documents": "Dokumen",
+  "nav.systemHealth": "System Health",
   "nav.logout": "Keluar",
   "nav.singleCompanyNote": "Mode single company (struktur siap ekspansi).",
 
@@ -138,6 +139,20 @@ export const messages: Record<string, string> = {
   "documents.confirmDeactivate": "Nonaktifkan dokumen ini? File tidak dihapus.",
   "documents.deactivateReasonPrompt": "Alasan menonaktifkan dokumen?",
   "documents.uploaded": "Dokumen berhasil diunggah.",
+
+  "systemHealth.title": "Kesehatan Sistem",
+  "systemHealth.overall": "Status Keseluruhan",
+  "systemHealth.components": "Komponen",
+  "systemHealth.nameCol": "Komponen",
+  "systemHealth.statusCol": "Status",
+  "systemHealth.detailCol": "Detail",
+  "systemHealth.versions": "Versi",
+  "systemHealth.versionsApp": "Aplikasi",
+  "systemHealth.versionsPython": "Python",
+  "systemHealth.versionsAlchemy": "Alembic head",
+  "systemHealth.downloadDiagnostics": "Unduh Diagnostik",
+  "systemHealth.note":
+    "Komponen yang belum tersedia di stack R0 dilaporkan NOT_CONFIGURED (OD-07/08/09/18/23); diagnostik ter-redaksi tanpa secrets (INV-28).",
 
   "security.uiHidingNotControl":
     "Menu yang disembunyikan bukan kontrol keamanan; server memvalidasi izin pada setiap permintaan.",

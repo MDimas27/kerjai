@@ -126,6 +126,30 @@ export type DocumentVersion = {
   created_at: string;
 };
 
+export type HealthStatus = "OK" | "DEGRADED" | "DOWN" | "NOT_CONFIGURED";
+
+export type HealthComponent = {
+  name: string;
+  status: HealthStatus;
+  detail: string | null;
+};
+
+export type HealthReport = {
+  overall_status: HealthStatus;
+  generated_at: string;
+  components: HealthComponent[];
+  versions: {
+    app: string;
+    python: string;
+    alembic_head: string | null;
+  };
+};
+
+export type DiagnosticSnapshot = HealthReport & {
+  environment: string;
+  config: Record<string, unknown>;
+};
+
 export type AuditEvent = {
   id: string;
   actor: string;

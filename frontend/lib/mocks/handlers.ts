@@ -50,6 +50,8 @@ const ownerPermissions = [
   "document.update",
   "document.admin",
   "document.export",
+  "system.view",
+  "system.export",
 ];
 
 export const demoRoles = [
@@ -173,6 +175,22 @@ const demoDocumentVersion = {
   mime_type: "text/plain",
   created_by: demoUser.id,
   created_at: now,
+};
+
+const demoHealth = {
+  overall_status: "OK",
+  generated_at: now,
+  components: [
+    { name: "database", status: "OK", detail: "Koneksi database tersedia." },
+    { name: "storage", status: "OK", detail: "Direktori storage tersedia." },
+    { name: "queue", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-23)" },
+    { name: "ai_runtime", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-07)" },
+    { name: "cloud_connection", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-18)" },
+    { name: "backup", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-08)" },
+    { name: "license", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-09)" },
+    { name: "version", status: "OK", detail: "app 0.1.0" },
+  ],
+  versions: { app: "0.1.0", python: "3.14.11", alembic_head: "0008_documents" },
 };
 
 export const handlers = [
@@ -375,6 +393,15 @@ export const handlers = [
   }),
   http.post("/api/v1/documents/:id/deactivate", () =>
     HttpResponse.json({ ...demoDocument, status: "INACTIVE" }),
+  ),
+
+  http.get("/api/v1/system/health", () => HttpResponse.json(demoHealth)),
+  http.get("/api/v1/system/health/diagnostics", () =>
+    HttpResponse.json({
+      ...demoHealth,
+      environment: "development",
+      config: { database_url: "postgresql+psycopg://kerjai:***@db:5432/kerjai" },
+    }),
   ),
 
   http.get("/api/v1/audit/events", () =>

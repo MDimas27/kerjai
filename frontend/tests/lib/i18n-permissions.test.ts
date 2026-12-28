@@ -13,6 +13,9 @@ describe("i18n Bahasa Indonesia", () => {
 describe("permission-aware navigation (INV-26)", () => {
   it("shows only permitted menus", () => {
     expect(visibleNav(["audit.view"]).map((i) => i.href)).toEqual(["/settings/audit"]);
+    expect(visibleNav(["system.view"]).map((i) => i.href)).toEqual([
+      "/settings/system-health",
+    ]);
     expect(visibleNav([])).toEqual([]);
     expect(can(["master_data.view"], "master_data.view")).toBe(true);
     expect(can(["master_data.view"], "master_data.create")).toBe(false);
