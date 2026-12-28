@@ -38,7 +38,7 @@ Semua entitas di bawah memiliki `id`, `workspace_id`, `company_id`, `branch_id?`
 | Tabel | Kolom | Aturan |
 |---|---|---|
 | `audit_event` | `id`, `workspace_id?`, `company_id?`, `actor_user_id?`, `actor`, `action`, `entity`, `entity_id?`, `occurred_at`, `before?` JSON, `after?` JSON, `reason?`, `request_id?`, `source`, `created_at` | Append-oriented; tanpa service update/delete; masking sensitive field saat write & read (INV-27); guard ORM `before_update`/`before_delete` |
-| `security_event` | `id`, `event_type`, `user_id?`, `actor_email?`, `workspace_id?`, `company_id?`, `details?` JSON, `request_id?`, `occurred_at`, `created_at` | Event login/security (`LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `SESSION_ROTATED`, `MFA_BYPASS`, `INVITE_ACCEPTED`, `USER_LOCKED`, `BOOTSTRAP_ADMIN_CREATED`) |
+| `security_event` | `id`, `event_type`, `user_id?`, `actor_email?`, `workspace_id?`, `company_id?`, `details?` JSON, `request_id?`, `occurred_at`, `created_at` | Event login/security (`LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `SESSION_ROTATED`, `MFA_BYPASS`, `INVITE_ACCEPTED`, `USER_LOCKED`, `BOOTSTRAP_ADMIN_CREATED`, `TENANT_REACTIVATED`, `HEALTH_CRITICAL` — FR-101 AC-4) |
 
 ## 4. Catatan deviasi / risiko
 
