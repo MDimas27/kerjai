@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from app.core.tenant_context import TenantScope
 from app.modules.audit.schemas import AuditEventDraft
 from app.modules.audit.service import AuditService
 from app.modules.backup import archive
+from app.modules.backup.drill import restore_archive_isolated
 from app.modules.backup.models import (
     ENCRYPTION_ENCRYPTED,
     ENCRYPTION_NONE,
@@ -29,11 +31,13 @@ from app.modules.backup.models import (
     STATUS_RUNNING,
     STATUS_VERIFIED,
     VERIFICATION_FAILED,
+    VERIFICATION_PASSED,
     VERIFICATION_PENDING,
     BackupRun,
 )
 from app.modules.backup.repository import BackupRepository
 from app.modules.backup.schemas import BackupRunRead, BackupStatusRead
+from app.modules.backup.verify import verify_archive
 
 
 def _safe_rollback(db: Session) -> None:
@@ -230,6 +234,108 @@ def run_backup(
             "size_bytes": run.size_bytes,
             "duration_ms": run.duration_ms,
             "storage_location": run.storage_location,
+        },
+    )
+    db.commit()
+    db.refresh(run)
+    return run, False
+
+
+def run_restore_drill(
+    db: Session, scope: TenantScope, *, idempotency_key: str
+) -> tuple[BackupRun, bool]:
+    """Isolated restore drill (FR-102 AC-3/AC-4; US-072; TS-13).
+
+    Requires a VERIFIED + ENCRYPTED backup; until OQ1/S-6 is decided that
+    prerequisite never exists, so the drill fails closed with a safe message.
+    """
+
+    key = _validate_idempotency_key(idempotency_key)
+    repo = BackupRepository(db)
+    existing = repo.get_by_idempotency_key(key)
+    if existing is not None:
+        if existing.kind != KIND_RESTORE_DRILL:
+            raise AppError(
+                "IDEMPOTENCY_CONFLICT",
+                "Idempotency-Key sudah digunakan untuk operasi lain.",
+                409,
+                [{"field": "Idempotency-Key", "issue": "conflict"}],
+            )
+        return existing, True
+
+    settings = get_settings()
+    started = utcnow()
+    run = BackupRun(
+        kind=KIND_RESTORE_DRILL,
+        status=STATUS_RUNNING,
+        started_at=started,
+        encryption_status=ENCRYPTION_NONE,
+        verification_status=VERIFICATION_PENDING,
+        idempotency_key=key,
+        workspace_id=scope.workspace_id,
+        company_id=scope.company_id,
+        actor_user_id=scope.user_id,
+        request_id=get_correlation_id(),
+        source="api",
+    )
+    repo.add(run)
+
+    backup = repo.latest_verified_encrypted_backup()
+    if backup is None:
+        _finish(
+            run,
+            started=started,
+            status=STATUS_FAILED,
+            verification_status=VERIFICATION_FAILED,
+            verification_detail="Prasyarat restore drill tidak terpenuhi.",
+            error_summary=(
+                "Belum ada backup terverifikasi+terenkripsi "
+                "(enkripsi pending — TODO-DECISION(OQ1))."
+            ),
+        )
+    else:
+        archive_path = Path(settings.backup_root) / str(backup.storage_location)
+        ok, detail = verify_archive(archive_path, backup.checksum_sha256)
+        if not ok:
+            _finish(
+                run,
+                started=started,
+                status=STATUS_FAILED,
+                verification_status=VERIFICATION_FAILED,
+                verification_detail=detail,
+                error_summary="Verifikasi arsip backup untuk restore drill gagal.",
+            )
+        else:
+            try:
+                summary = restore_archive_isolated(archive_path)
+            except Exception as exc:
+                _finish(
+                    run,
+                    started=started,
+                    status=STATUS_FAILED,
+                    verification_status=VERIFICATION_FAILED,
+                    verification_detail="Restore drill gagal.",
+                    error_summary=_error_text(exc),
+                )
+            else:
+                _finish(
+                    run,
+                    started=started,
+                    status=STATUS_VERIFIED,
+                    verification_status=VERIFICATION_PASSED,
+                    verification_detail="Restore drill terisolasi lulus.",
+                    result_summary=summary,
+                )
+
+    _audit(
+        db,
+        scope,
+        action="restore_drill",
+        run=run,
+        status=run.status,
+        extra={
+            "backup_run_id": str(backup.id) if backup is not None else None,
+            "duration_ms": run.duration_ms,
         },
     )
     db.commit()
