@@ -27,9 +27,19 @@ Aturan file:
 
 | Screen ID | Screen (Sitemap §2.2) | URL Stitch | Snapshot | Status | Terakhir sinkron | Catatan |
 |---|---|---|---|---|---|---|
-| _contoh_ | SCR-PO-02 · Create Purchase Order | https://stitch.withgoogle.com/… | `SCR-PO-02/stitch.png` | SIAP | 2026-12-27 | Total ditampilkan dari server |
-| _contoh_ | SCR-DASH-01 · Executive Overview | https://stitch.withgoogle.com/… | `SCR-DASH-01/stitch.png` | SIAP | 2026-12-27 | Panel AI disembunyikan R0 |
-| … | | | | `SIAP` / `DRAFT` / `TANPA MOCKUP` | | |
+| SCR-SHELL-02 | Login & workspace selection | TIDAK DICATAT | `SCR-SHELL-02/stitch.png` | SIAP | 2026-12-28 | Disalin dari snapshot legacy `scr_shell_02_login_workspace_selection/screen.png` (ECC T-20261228-r0-foundation-workspace-auth A-9); MFA tidak ditampilkan (TODO-DECISION(OD-22)) |
+| SCR-SHELL-01 | Global shell & role-based navigation | TIDAK DICATAT | `SCR-SHELL-01/stitch.png` | SIAP | 2026-12-28 | Snapshot legacy mobile `scr_shell_01_mobile_global_shell_module_directory`; desktop mengikuti pola Sitemap §4 |
+| SCR-WS-01 | Workspace & Company | — | — | TANPA MOCKUP | 2026-12-28 | Ikuti pola Sitemap §4; single company (OD-04) |
+| SCR-WS-02 | Branches / Locations | — | — | TANPA MOCKUP | 2026-12-28 | Struktur siap ekspansi (OD-04) |
+| SCR-USR-01 | Users | — | — | TANPA MOCKUP | 2026-12-28 | Undangan tanpa email (Q6) |
+| SCR-ROLE-01 | Roles & Permissions | — | — | TANPA MOCKUP | 2026-12-28 | Matriks final menunggu Q9 |
+| SCR-ITEM-01 | Item List | — | — | TANPA MOCKUP | 2026-12-28 | — |
+| SCR-ITEM-02 | Create / Edit Item | — | — | TANPA MOCKUP | 2026-12-28 | Tanpa field costing (OD-02) |
+| SCR-CUST-01 | Customer List | — | — | TANPA MOCKUP | 2026-12-28 | — |
+| SCR-SUPP-01 | Supplier List | — | — | TANPA MOCKUP | 2026-12-28 | — |
+| SCR-WHS-01 | Warehouse List & Detail | — | — | TANPA MOCKUP | 2026-12-28 | Single branch tampil (OD-04) |
+| SCR-MSET-01 | Master Data Settings & Numbering Templates | — | — | TANPA MOCKUP | 2026-12-28 | Kode pajak referensi saja (OD-03) |
+| SCR-AUD-01 | Audit & Security Logs | — | — | TANPA MOCKUP | 2026-12-28 | Masking sensitive field (INV-27) |
 
 Status:
 - `SIAP` — snapshot tersimpan, siap dipakai sebagai referensi stage UI.
