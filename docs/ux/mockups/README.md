@@ -1,0 +1,57 @@
+# Mockup Stitch — Registry & Snapshot Konvensi
+
+> Mockup UI proyek KERJAI dibuat di **Google Stitch**. File ini adalah **registry resmi**: setiap screen yang punya mockup didaftarkan di sini, dengan snapshot yang disimpan di folder ini. Aturan pakai lengkap: `docs/08-execution-roadmap.md` §5. Precedence: mockup **di bawah** Sitemap & User Flow v1.0 (`docs/ux/KERJAI_Sitemap_User_Flow_v1.0.md`).
+
+## 1. Struktur folder
+
+```text
+docs/ux/mockups/
+├── README.md                  ← file ini (index + aturan ringkas)
+├── SCR-SHELL-01/
+│   ├── stitch.png             ← snapshot PNG (wajib)
+│   └── stitch.html            ← export HTML (opsional, bila Stitch menyediakan)
+├── SCR-PO-02/
+│   ├── stitch.png
+│   └── notes.md               ← catatan deviasi keputusan desain (opsional)
+└── …                          ← satu folder per Screen ID (lihat registry docs/08 §6)
+```
+
+Aturan file:
+
+- Nama folder = Screen ID persis seperti di `docs/08-execution-roadmap.md` §6 (contoh `SCR-PO-02`).
+- Snapshot wajib meskipun Stitch terhubung langsung ke OpenCode/integrasi: reviewer `/ecc-review` (fresh context) dan Gate 2 memerlukan bukti visual yang tidak berubah; URL Stitch bisa berubah atau hilang.
+- Export ulang mockup = commit ulang snapshot + update kolom tanggal di index di bawah.
+- Screen tanpa mockup tidak membuat folder; cukup status `TANPA MOCKUP` di index — pengerjaan mengikuti pola halaman Sitemap §4.1-§4.4.
+
+## 2. Index mockup (perbarui setiap menambah screen)
+
+| Screen ID | Screen (Sitemap §2.2) | URL Stitch | Snapshot | Status | Terakhir sinkron | Catatan |
+|---|---|---|---|---|---|---|
+| _contoh_ | SCR-PO-02 · Create Purchase Order | https://stitch.withgoogle.com/… | `SCR-PO-02/stitch.png` | SIAP | 2026-12-27 | Total ditampilkan dari server |
+| _contoh_ | SCR-DASH-01 · Executive Overview | https://stitch.withgoogle.com/… | `SCR-DASH-01/stitch.png` | SIAP | 2026-12-27 | Panel AI disembunyikan R0 |
+| … | | | | `SIAP` / `DRAFT` / `TANPA MOCKUP` | | |
+
+Status:
+- `SIAP` — snapshot tersimpan, siap dipakai sebagai referensi stage UI.
+- `DRAFT` — mockup ada di Stitch tetapi belum diekspor/disinkronkan; stage UI untuk screen ini belum boleh menyatakan "sesuai mockup".
+- `TANPA MOCKUP` — kerjakan dari pola halaman Sitemap §4.
+
+## 3. Aturan ringkas (detail: docs/08 §5)
+
+1. **Referensi visual saja.** Mockup bukan sumber business rule, permission, ataupun keputusan teknis. Layer menang: SSoT > PRD > ARD > Sitemap v1.0 > mockup > preferensi agent.
+2. **Bahasa Indonesia.** Teks placeholder mockup tidak disalin ke kode; semua UI string lewat resource i18n (AGENTS §8).
+3. **Permission-aware wajib.** Mockup tidak menggambarkan otorisasi; tampilan per role tetap mengikuti Sitemap §3 dan INV-26.
+4. **Angka dummy.** Nilai di mockup adalah dummy; angka nyata hanya dari API (INV-02/19); dilarang menulis logika perhitungan di client untuk meniru mockup.
+5. **Jangan copy kode mentah.** Bangun ulang dengan Tailwind + shadcn/ui sesuai ARD §4; dependency baru harus di-pin dan dicek lisensinya (INV-32).
+6. **State & responsive tetap wajib** meskipun mockup hanya menampilkan satu kondisi (Sitemap §10.3, §11).
+7. **Konflik mockup vs Sitemap** → ikuti Sitemap, catat `CONFLICT` di artefak ECC, usulkan revisi mockup.
+
+## 4. Alur kerja per screen (ringkas)
+
+```text
+Export dari Stitch (PNG ± HTML)
+  → simpan docs/ux/mockups/<SCR-ID>/
+  → tambah/update baris index (§2)
+  → isi screen task card (docs/08 §9)
+  → /ecc-prep <task-id> menyebut Screen ID + path mockup
+```
