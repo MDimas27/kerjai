@@ -1,0 +1,38 @@
+# Dev compose (ARD §12). Pinned exact image versions (INV-32).
+# Sources (queried 2026-12-28):
+# - https://hub.docker.com/v2/repositories/library/postgres/tags?name=18. (18.7)
+# - https://hub.docker.com/v2/repositories/library/python/tags?name=3.14 (3.14.11-slim-trixie)
+# - https://hub.docker.com/v2/repositories/library/node/tags?name=22 (22.24.0-trixie)
+# Only the reverse proxy may be exposed publicly in production; dev maps local ports only.
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: kerjai
+      POSTGRES_USER: kerjai
+      POSTGRES_PASSWORD: kerjai_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - kerjai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kerjai -d kerjai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    environment:
+      KERJAI_DATABASE_URL: postgresql+psycopg://kerjai:kerjai_dev_only@db:5432/kerjai
+      KERJAI_ENVIRONMENT: development
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  kerjai_pgdata:

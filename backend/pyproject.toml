@@ -1,0 +1,36 @@
+[project]
+name = "kerjai-backend"
+version = "0.1.0"
+description = "KERJAI ERP backend - R0 foundation (FR-001, FR-002, FR-003, FR-004, FR-100)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.169.1",
+  "uvicorn==0.58.0",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "sqlalchemy==2.1.10",
+  "alembic==1.20.1",
+  "psycopg[binary]==3.3.11",
+  "argon2-cffi==25.1.0",
+  "python-multipart==0.0.37",
+  "email-validator==2.4.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = false
+exclude = ["migrations"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
