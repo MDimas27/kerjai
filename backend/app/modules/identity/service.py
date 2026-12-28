@@ -254,11 +254,17 @@ def login(db: Session, data: LoginRequest) -> LoginResult:
     )
     if not valid:
         rate_limiter.record_failure(email)
+        failure_ws: UUID | None = None
+        if user is not None:
+            memberships = MembershipRepository(db).list_active_for_user(user.id)
+            if memberships:
+                failure_ws = memberships[0].workspace_id
         _security(
             db,
             "LOGIN_FAILED",
             user_id=user.id if user else None,
             email=email,
+            workspace_id=failure_ws,
             details={"reason": "invalid_credentials_or_inactive"},
         )
         db.commit()
