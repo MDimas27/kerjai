@@ -18,6 +18,12 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def ensure_utc(dt: datetime) -> datetime:
+    """SQLite may return naive datetimes; treat stored timestamps as UTC."""
+
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
 class UUIDPrimaryKeyMixin:
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     login_rate_limit_max_attempts: int = 5
     login_rate_limit_window_seconds: int = 900
     password_min_length: int = 12
+    # TODO-DECISION(Q6/Q5): invite validity placeholder until PO decides.
+    invite_ttl_hours: int = 24
 
     cookie_secure: bool = False
     csrf_enabled: bool = True

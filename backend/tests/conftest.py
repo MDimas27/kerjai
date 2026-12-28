@@ -13,10 +13,47 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import models_registry  # noqa: F401
-from app.core.database import Base, get_db
+from app.core.config import get_settings
+from app.core.database import Base, get_db, get_engine, get_session_factory
+from app.core.security import rate_limiter
 from app.core.tenant_context import TenantScope
 from app.main import create_app
 from app.modules.identity.deps import get_current_scope
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    rate_limiter.reset_all()
+    yield
+    rate_limiter.reset_all()
+
+
+@pytest.fixture
+def override_settings(monkeypatch):
+    def _apply(**kwargs):
+        for key, value in kwargs.items():
+            monkeypatch.setenv(key, str(value))
+        get_settings.cache_clear()
+        get_engine.cache_clear()
+        get_session_factory.cache_clear()
+        return get_settings()
+
+    yield _apply
+    monkeypatch.undo()
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    get_session_factory.cache_clear()
+
+
+@pytest.fixture
+def auth_client(db_session: Session):
+    app = create_app()
+
+    def _override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    return TestClient(app)
 
 
 @pytest.fixture

@@ -4,6 +4,8 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import CorrelationIdMiddleware, register_error_handlers
+from app.core.security import CsrfMiddleware
+from app.modules.identity.router import auth_router, identity_router
 from app.modules.workspace.router import router as workspace_router
 
 
@@ -15,9 +17,13 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    # Order matters: CorrelationIdMiddleware is outermost so errors include it.
+    app.add_middleware(CsrfMiddleware)
     app.add_middleware(CorrelationIdMiddleware)
     register_error_handlers(app)
 
+    app.include_router(auth_router)
+    app.include_router(identity_router)
     app.include_router(workspace_router)
 
     @app.get("/api/v1/meta")
