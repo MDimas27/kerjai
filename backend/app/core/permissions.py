@@ -5,8 +5,6 @@ security control. Permission codes are `<resource>.<action>` with the action
 set required by FR-002 AC-3.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import Annotated, Any
 
