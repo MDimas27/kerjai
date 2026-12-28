@@ -30,3 +30,6 @@ Dibaca agent di awal sesi (docs/00-document-map.md §5). Jangan edit entri lama.
 2026-12-29 | T-20261229-r0-backup-restore | Fitur dengan TODO-DECISION blocking (enkripsi OQ1) harus fail-closed: status gagal jujur + alasan ter-redaksi, dan Gate 2 ditandai HOLD bukan selesai | Guard fail-closed + catat residual; jangan menandai VERIFIED sebelum syarat keamanan terpenuhi
 
 2026-12-29 | T-20261229-r0-backup-restore | Keputusan PO dapat diberikan saat Gate 2 dan mengubah status OQ dari OPEN menjadi DECIDED tanpa implementasi menyusul otomatis | Catat keputusan di plan/laporan + buka follow-up eksplisit; jangan klaim acceptance criteria yang belum diimplementasikan
+
+2026-12-29 | T-20261229-r0-backup-restore | Enkripsi arsip backup wajib AEAD dengan nonce unik, tag terautentikasi, dan pembersihan plaintext fail-closed; default tidak terkonfigurasi harus menolak VERIFIED | Format MAGIC+nonce+tag, streaming, unlink plaintext dalam try, wajib checksum saat drill; test negatif key salah/tampered/config invalid
+2026-12-29 | T-20261229-r0-backup-restore | Pin dependency kripto harus sinkron di seluruh manifest (requirements.txt + pyproject.toml) dan tool native (pg_dump) tersedia di CI | Verifikasi versi/lisensi/wheel digest dari sumber resmi; sinkronkan manifest + CI; reviewer memeriksa keduanya

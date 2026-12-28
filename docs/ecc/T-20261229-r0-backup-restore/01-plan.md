@@ -143,7 +143,7 @@ def decrypt_file(src: Path, key_path: Path, out_dir: Path) -> Path
 | OQ3 penjadwalan (FR-102 AC-1 "terjadwal") | Tanpa scheduler di kode; runbook cron host (`docs/runbooks/`) — `TODO-DECISION(OD-08/OD-23)`; trigger manual via API/UI | runbook; config placeholder |
 | OQ4 lokasi & retensi backup (OD-20) | `backup_root` config; tanpa purge/offsite/legal-hold | `config.py` |
 | OQ5 scope `backup_run` | Rekomendasi **deployment-level** (workspace/company nullable) — perlu persetujuan Gate 1 | migration 0009 |
-| OQ6 status health backup tanpa RPO (OD-08) | VERIFIED→OK; FAILED→DEGRADED; belum ada run→NOT_CONFIGURED (tanpa ambang waktu) | `system_health/service.py` |
+| OQ6 status health backup tanpa RPO (OD-08) | VERIFIED+ENCRYPTED→OK; FAILED/other→DEGRADED; belum ada run→NOT_CONFIGURED (tanpa ambang waktu) | `system_health/service.py` |
 | OQ7 manifest config registry (FR-070 belum ada) | `config_registry: "not_present"` di manifest | `archive.py` |
 | OQ8 restore in-place | Tidak lewat API; runbook operator | runbook |
 | OQ9 permission | `backup.view/run` Owner/Admin skeleton (Q9) | `permission_registry.py` |

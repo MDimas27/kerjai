@@ -54,3 +54,11 @@ Seluruh F-01..F-10 terverifikasi diperbaiki; tidak ada regresi; S-6 tetap BLOCKE
 R2-1..R2-7 terverifikasi FIXED; tidak ada temuan baru CRITICAL/HIGH/MEDIUM; S-6 tetap BLOCKED (OQ1); guard fail-closed aktif (`encryption_status=NONE`, `status=FAILED`, `TODO-DECISION(OQ1)`); tanpa dependency baru (INV-32). Dua nitpick kosmetik LOW non-blocking dicatat: assertion `"user" not in joined` vacuous di test `pg_dump` (N-1); checksum dokumen string kosong tidak ditolak eksplisit tetapi tetap gagal mismatch hash (N-2).
 
 **Verdict akhir: APPROVE** — siap `/ecc-laporan` dengan residual S-6 BLOCKED (OQ1).
+
+## 5. Round 3 — Review S-6 (APPROVE)
+
+- **Verdict:** APPROVE (`1bc90c7` S-6); nol temuan CRITICAL/HIGH; verifikasi independen PyPI untuk `cryptography==51.0.1` (versi, `license_expression = Apache-2.0 OR BSD-3-Clause`, syarat Python, dua sha256 wheel cocok dengan ADR-014 §2.2 dan plan §16).
+- **Temuan non-blocking R3-1..R3-8** ditutup di commit `2870637` dan dikonfirmasi APPROVE: pyproject sinkron (R3-1), CI e2e pasang `postgresql-client-18` (R3-2), docs/komentar basi dibersihkan (R3-3), cleanup e2e ter-scope + global teardown (R3-4), mock restore-drill sinkron kontrak (R3-5), drill wajib checksum arsip terenkripsi + plaintext (R3-6), key file atomik 0600 + tolak overwrite (R3-7), unlink plaintext fail-closed (R3-8).
+- **Checklist S-6:** dependency pinned + lisensi tercatat; AES-256-GCM AEAD (nonce 12B, tag 16B, AAD, streaming); key di luar `backup_root`; backup `VERIFIED`+`ENCRYPTED`; drill decrypt + validasi DB + audit `decrypt`; key recovery salinan key teruji; ADR-014 + runbook + data dictionary; tanpa klaim RPO/RTO (OD-08/OD-20 tetap OPEN). Verdict akhir: **APPROVE**.
+
+Nitpick non-blocking: baris §8 OQ6 di plan masih menulis formula `VERIFIED→OK` (kode/test `VERIFIED+ENCRYPTED`); dirapikan di laporan. R3-8 belum punya test negatif khusus kegagalan `unlink` (inspeksi kode; opsional follow-up).
