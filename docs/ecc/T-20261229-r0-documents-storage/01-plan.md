@@ -164,7 +164,7 @@ Aturan docs/06 §4: test negatif per endpoint (permission/cross-tenant/state inv
 | Step | Status | File berubah | Test + hasil | Catatan/deviasi |
 |---|---|---|---|---|
 | S-1 | DONE | `backend/app/core/config.py`, `backend/app/modules/identity/permission_registry.py`, `backend/migrations/versions/0008_documents.py`, `backend/tests/unit/test_permission_registry.py`, `backend/tests/integration/test_migration_schema.py` | `pytest -o addopts="" -q` → 75 passed; `ruff` OK; `mypy` OK; `alembic upgrade/downgrade/upgrade` OK (0001..0008) | Resource `document` + seed role skeleton (`TODO-DECISION(Q9)`); config doc storage/max upload/MIME placeholder (`TODO-DECISION(Q10)`); kolom seam OD-20/OD-21; malware_scan_status seam; migration smoke cek tabel documents |
-| S-2 | PENDING | — | — | — |
+| S-2 | DONE | `backend/app/modules/documents/{__init__,storage,models,schemas,repository}.py`, `backend/app/models_registry.py`, `backend/tests/unit/test_documents_storage.py` | `pytest -o addopts="" -q` → 78 passed; `ruff` OK; `mypy` OK | Adapter LocalDiskStorage + protocol; key UUID server-side + traversal guard + SHA-256; model/schema/repo scope-aware; `storage_key` tidak diekspos di schema |
 | S-3 | PENDING | — | — | — |
 | S-4 | PENDING | — | — | — |
 | SP-1 | PENDING | — | — | — |
