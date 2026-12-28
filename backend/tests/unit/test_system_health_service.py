@@ -119,3 +119,40 @@ def test_mask_database_url() -> None:
     assert "topsecret" not in masked
     assert "kerjai:***@db:5432/kerjai" in masked
     assert service._mask_database_url("sqlite:///./dev.db") == "sqlite:///./dev.db"
+    query_masked = service._mask_database_url(
+        "postgresql://dbhost/kerjai?user=kerjai&password=querysecret&sslmode=require"
+    )
+    assert "querysecret" not in query_masked
+    assert "sslmode=require" in query_masked
+
+
+def test_evaluate_health_survives_broken_db_session(
+    override_settings, tmp_path: Path
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path))
+
+    class BrokenSession:
+        def __init__(self) -> None:
+            self.rollbacks = 0
+
+        def execute(self, *args: object, **kwargs: object) -> object:
+            raise RuntimeError("db down")
+
+        def add(self, obj: object) -> None:
+            self._last = obj
+
+        def flush(self) -> None:
+            raise RuntimeError("db down")
+
+        def commit(self) -> None:
+            raise RuntimeError("db down")
+
+        def rollback(self) -> None:
+            self.rollbacks += 1
+
+    broken = BrokenSession()
+    report = service.evaluate_health(broken)  # type: ignore[arg-type]
+    assert report.overall_status == HealthStatus.DOWN
+    by_name = {c.name: c.status for c in report.components}
+    assert by_name["database"] == HealthStatus.DOWN
+    assert broken.rollbacks >= 2

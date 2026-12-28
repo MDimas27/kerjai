@@ -16,7 +16,7 @@ import platform
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -47,10 +47,19 @@ def _aggregate(components: list[ComponentHealth]) -> HealthStatus:
     return HealthStatus.NOT_CONFIGURED
 
 
+def _safe_rollback(db: Session) -> None:
+    try:
+        db.rollback()
+    except Exception:
+        pass
+
+
 def _evaluate_database(db: Session) -> ComponentHealth:
     try:
         db.execute(text("SELECT 1"))
     except Exception:
+        # F#1: rollback so a failed health probe does not poison the session.
+        _safe_rollback(db)
         return ComponentHealth(
             name="database", status=HealthStatus.DOWN, detail="Koneksi database gagal."
         )
@@ -95,6 +104,7 @@ def _alembic_head(db: Session) -> str | None:
         row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).first()
         return str(row[0]) if row is not None else None
     except Exception:
+        _safe_rollback(db)
         return None
 
 
@@ -130,8 +140,16 @@ def _not_configured_components() -> list[ComponentHealth]:
 
 def evaluate_health(db: Session) -> HealthReport:
     settings = get_settings()
+    try:
+        database_component = _evaluate_database(db)
+    except Exception:
+        # F#1: evaluator failure must yield DOWN, not a 500 response.
+        _safe_rollback(db)
+        database_component = ComponentHealth(
+            name="database", status=HealthStatus.DOWN, detail="Evaluasi database gagal."
+        )
     components = [
-        _evaluate_database(db),
+        database_component,
         _evaluate_storage(settings.document_storage_root),
         *_not_configured_components(),
         ComponentHealth(
@@ -142,16 +160,21 @@ def evaluate_health(db: Session) -> HealthReport:
     ]
     # FR-101 AC-4: critical alert = security event (delivery/notification is
     # deferred to FR-082 notification center in R1).
+    # F#1: alert persistence is best-effort - DB write failure must not turn a
+    # DOWN health report into a 500 response.
     for component in components:
         if component.status == HealthStatus.DOWN:
-            AuditService(db).write_security(
-                SecurityEventDraft(
-                    event_type="HEALTH_CRITICAL",
-                    details={"component": component.name, "detail": component.detail},
-                    request_id=get_correlation_id(),
+            try:
+                AuditService(db).write_security(
+                    SecurityEventDraft(
+                        event_type="HEALTH_CRITICAL",
+                        details={"component": component.name, "detail": component.detail},
+                        request_id=get_correlation_id(),
+                    )
                 )
-            )
-            db.commit()
+                db.commit()
+            except Exception:
+                _safe_rollback(db)
     return HealthReport(
         overall_status=_aggregate(components),
         generated_at=datetime.now(UTC),
@@ -164,21 +187,56 @@ def evaluate_health(db: Session) -> HealthReport:
     )
 
 
+_URL_QUERY_SENSITIVE = (
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "key",
+    "credential",
+)
+
+
+def _mask_query(query: str) -> str:
+    if not query:
+        return query
+    pairs = parse_qsl(query, keep_blank_values=True)
+    masked: list[tuple[str, str]] = []
+    for key, value in pairs:
+        lowered = key.lower()
+        if any(part in lowered for part in _URL_QUERY_SENSITIVE):
+            masked.append((key, "***"))
+        else:
+            masked.append((key, value))
+    return urlencode(masked)
+
+
 def _mask_database_url(url: str) -> str:
     try:
         parts = urlsplit(url)
     except ValueError:
         return "***"
-    if "@" not in parts.netloc:
+    netloc = parts.netloc
+    masked_userinfo = False
+    if "@" in netloc:
+        host = parts.hostname or ""
+        port = f":{parts.port}" if parts.port else ""
+        user = parts.username or ""
+        if user:
+            netloc = f"{user}:***@{host}{port}"
+        else:
+            netloc = f"***@{host}{port}"
+        masked_userinfo = True
+    new_query = _mask_query(parts.query)
+    if not masked_userinfo and new_query == parts.query:
         return url
-    host = parts.hostname or ""
-    port = f":{parts.port}" if parts.port else ""
-    user = parts.username or ""
-    if user:
-        netloc = f"{user}:***@{host}{port}"
-    else:
-        netloc = f"***@{host}{port}"
-    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+    if not netloc:
+        base = url.split("?", 1)[0]
+        return f"{base}?{new_query}" if new_query else base
+    return urlunsplit(
+        (parts.scheme, netloc, parts.path, new_query, parts.fragment)
+    )
 
 
 def _redacted_config() -> dict[str, Any]:

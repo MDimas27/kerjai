@@ -117,3 +117,23 @@ def test_down_component_sets_overall_down_and_alerts(
         select(SecurityEvent).where(SecurityEvent.event_type == "HEALTH_CRITICAL")
     ).scalars().all()
     assert alerts
+
+def test_evaluate_health_returns_down_when_db_probe_raises(
+    db_session: Session, make_client, override_settings, tmp_path: Path, monkeypatch
+) -> None:
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path))
+
+    def boom(db: Session) -> ComponentHealth:
+        raise RuntimeError("probe crashed")
+
+    monkeypatch.setattr(service, "_evaluate_database", boom)
+    resp = make_client(_scope(frozenset({"system.view"}))).get("/api/v1/system/health")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["overall_status"] == "DOWN"
+    by_name = {c["name"]: c["status"] for c in body["components"]}
+    assert by_name["database"] == "DOWN"
+    alerts = db_session.execute(
+        select(SecurityEvent).where(SecurityEvent.event_type == "HEALTH_CRITICAL")
+    ).scalars().all()
+    assert alerts
