@@ -4,11 +4,14 @@ import { defineConfig } from "@playwright/test";
 const backendDir = path.resolve(__dirname, "../backend");
 const frontendDir = __dirname;
 const python =
-  process.platform === "win32"
+  process.env.KERJAI_E2E_PYTHON ??
+  (process.platform === "win32"
     ? path.join(backendDir, ".venv", "Scripts", "python.exe")
-    : path.join(backendDir, ".venv", "bin", "python");
-// Fresh SQLite DB per run; migrations run before the API server starts.
+    : path.join(backendDir, ".venv", "bin", "python"));
+// Fresh SQLite DB per run locally; CI provides KERJAI_E2E_DATABASE_URL (PostgreSQL).
 const dbFile = `e2e-${Date.now()}.db`;
+const databaseUrl =
+  process.env.KERJAI_E2E_DATABASE_URL ?? `sqlite:///./${dbFile}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -26,7 +29,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        KERJAI_DATABASE_URL: `sqlite:///./${dbFile}`,
+        KERJAI_DATABASE_URL: databaseUrl,
         KERJAI_BOOTSTRAP_TOKEN: "e2e-boot-token",
         KERJAI_BOOTSTRAP_ADMIN_PASSWORD: "E2eBootstrapPass!",
         KERJAI_PASSWORD_MIN_LENGTH: "12",

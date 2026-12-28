@@ -183,7 +183,7 @@ export function UsersView() {
                           setSelectedRoles((prev) => ({ ...prev, [user.id]: e.target.value }))
                         }
                       >
-                        <option value="">Pilih role</option>
+                        <option value="">{t("users.selectRole")}</option>
                         {roles.map((role) => (
                           <option key={role.code} value={role.code}>
                             {role.name}

@@ -35,6 +35,8 @@ export const messages: Record<string, string> = {
   "common.actionDenied": "Anda tidak memiliki izin untuk aksi ini.",
   "common.notAuthorized": "Sesi tidak valid. Silakan masuk kembali.",
   "common.noPermission": "Anda tidak memiliki izin melihat halaman ini.",
+  "common.status": "Status",
+  "common.actions": "Aksi",
 
   "workspace.title": "Workspace & Company",
   "workspace.companyList": "Daftar Company",
@@ -59,6 +61,7 @@ export const messages: Record<string, string> = {
   "users.inviteNote": "R0 mengirim undangan lewat tautan yang ditampilkan admin (tanpa email).",
   "users.confirmLock": "Kunci pengguna ini?",
   "users.roleAssigned": "Tetapkan role tersimpan",
+  "users.selectRole": "Pilih role",
 
   "roles.title": "Role & Izin",
   "roles.taxonomyNote": "Daftar role mengikuti FR-002 AC-2; pemetaan Company Admin/IT Admin menunggu keputusan PO (Q9).",

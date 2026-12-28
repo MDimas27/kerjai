@@ -206,8 +206,8 @@ export function MasterDataView() {
             <tr className="border-b text-slate-600">
               <th className="py-2">{t("master.code")}</th>
               <th>{t("master.name")}</th>
-              <th>Status</th>
-              <th>Aksi</th>
+              <th>{t("common.status")}</th>
+              <th>{t("common.actions")}</th>
             </tr>
           </thead>
           <tbody>
