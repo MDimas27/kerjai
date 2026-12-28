@@ -2,6 +2,9 @@
 name = "kerjai-backend"
 version = "0.1.0"
 description = "KERJAI ERP backend - R0 foundation (FR-001, FR-002, FR-003, FR-004, FR-100)"
+# TODO-DECISION(OD-24): ARD §5.1 pins Python 3.14 (CI/image use 3.14.11).
+# Local dev runner only had Python 3.12.0; requires-python is relaxed for the
+# dev runner until PO closes OD-24 (see 01-plan.md §11-§13 deviation).
 requires-python = ">=3.12"
 dependencies = [
   "fastapi==0.169.1",

@@ -278,3 +278,49 @@ def test_master_patch_cross_tenant_denied(db_session: Session, make_client) -> N
         f"/api/v1/master/uoms/{uom['id']}/deactivate", json={"reason": "x"}
     )
     assert deact_resp.status_code == 404
+
+def test_patch_currency_code_validation(db_session: Session, make_client) -> None:
+    scope, _, _ = _seed(db_session)
+    client = make_client(scope)
+    created = client.post(
+        "/api/v1/master/currencies", json={"code": "IDR", "name": "Rupiah"}
+    )
+    assert created.status_code == 201, created.text
+    cid = created.json()["id"]
+    for bad in ("US", "RUPIAH"):
+        resp = client.patch(f"/api/v1/master/currencies/{cid}", json={"code": bad})
+        assert resp.status_code == 422, bad
+        assert resp.json()["error"]["code"] == "VALIDATION_FAILED"
+    ok = client.patch(f"/api/v1/master/currencies/{cid}", json={"code": "usd"})
+    assert ok.status_code == 200
+    assert ok.json()["code"] == "USD"
+
+
+def test_uom_conversion_permission_and_envelope(db_session: Session, make_client) -> None:
+    scope, _, _ = _seed(db_session)
+    client = make_client(scope)
+    pcs = client.post("/api/v1/master/uoms", json={"code": "P1", "name": "Pieces"}).json()
+    box = client.post("/api/v1/master/uoms", json={"code": "B1", "name": "Box"}).json()
+    created = client.post(
+        "/api/v1/master/uom-conversions",
+        json={"from_uom_id": pcs["id"], "to_uom_id": box["id"], "factor": "12"},
+    )
+    assert created.status_code == 201
+    listing = client.get("/api/v1/master/uom-conversions")
+    assert listing.status_code == 200
+    body = listing.json()
+    assert body["meta"]["total"] == 1
+    assert len(body["data"]) == 1
+    viewer = TenantScope(
+        workspace_id=scope.workspace_id,
+        company_id=scope.company_id,
+        branch_id=None,
+        user_id=uuid.uuid4(),
+        permissions=frozenset({"master_data.view"}),
+    )
+    denied = make_client(viewer).post(
+        "/api/v1/master/uom-conversions",
+        json={"from_uom_id": pcs["id"], "to_uom_id": box["id"], "factor": "2"},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "PERMISSION_DENIED"

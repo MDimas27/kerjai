@@ -352,3 +352,20 @@ def test_branch_must_match_session_company_and_list_filtered(
     assert ok.status_code == 201
     listing = client.get("/api/v1/branches").json()
     assert [b["name"] for b in listing] == ["B1"]
+
+def test_workspace_and_branch_permission_denied(db_session: Session, make_client) -> None:
+    scope_a, _, _, _, co_a = _seed(db_session)
+    no_perms = TenantScope(
+        workspace_id=scope_a.workspace_id,
+        company_id=scope_a.company_id,
+        branch_id=None,
+        user_id=scope_a.user_id,
+        permissions=frozenset(),
+    )
+    client = make_client(no_perms)
+    assert client.get("/api/v1/workspace").status_code == 403
+    assert client.patch("/api/v1/workspace", json={"name": "X"}).status_code == 403
+    denied_branch = client.post(
+        "/api/v1/branches", json={"company_id": str(co_a.id), "name": "X"}
+    )
+    assert denied_branch.status_code == 403

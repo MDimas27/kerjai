@@ -133,9 +133,16 @@ def commit_import(
 def list_conversions(
     db: DbSession,
     scope: Annotated[TenantScope, Depends(_guard("master_data.view"))],
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
 ) -> dict[str, Any]:
     items = service.list_conversions(db, scope)
-    return {"data": [service.serialize_conversion(c).model_dump(mode="json") for c in items]}
+    start = (page - 1) * page_size
+    sliced = items[start : start + page_size]
+    return {
+        "data": [service.serialize_conversion(c).model_dump(mode="json") for c in sliced],
+        "meta": meta_for(len(items), PageParams(page=page, page_size=page_size)),
+    }
 
 
 @router.post("/uom-conversions", status_code=201)

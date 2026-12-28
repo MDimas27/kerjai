@@ -27,6 +27,7 @@ from app.modules.master_data.schemas import (
     CodeNameUpdate,
     CurrencyCreate,
     CurrencyRead,
+    CurrencyUpdate,
     CustomerRead,
     ItemCreate,
     ItemRead,
@@ -61,7 +62,7 @@ RESOURCES: dict[str, ResourceConfig] = {
         "uoms", "UOM", models.Uom, CodeNameCreate, CodeNameUpdate, UomRead
     ),
     "currencies": ResourceConfig(
-        "currencies", "Currency", models.Currency, CurrencyCreate, CodeNameUpdate, CurrencyRead
+        "currencies", "Currency", models.Currency, CurrencyCreate, CurrencyUpdate, CurrencyRead
     ),
     "warehouses": ResourceConfig(
         "warehouses",

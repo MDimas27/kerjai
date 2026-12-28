@@ -365,6 +365,15 @@ def authenticate_token(db: Session, raw_token: str) -> tuple[UserSession, User]:
         raise AppError("UNAUTHENTICATED", "Sesi tidak valid.", 401)
     if not _tenant_is_active(db, session.workspace_id, session.company_id):
         raise AppError("TENANT_INACTIVE", "Workspace atau company tidak aktif.", 403)
+    # F-03: session is only valid while the matching membership is active.
+    membership = MembershipRepository(db).find_active(
+        user.id, session.workspace_id, session.company_id
+    )
+    if membership is None:
+        session.revoked_at = now
+        session.revoked_reason = "membership_inactive"
+        db.commit()
+        raise AppError("UNAUTHENTICATED", "Sesi tidak valid.", 401)
     session.last_seen_at = now
     db.commit()
     return session, user

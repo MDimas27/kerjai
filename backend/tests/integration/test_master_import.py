@@ -243,3 +243,47 @@ def test_import_idempotency_key_conflict_across_batches(
     ).scalars().all()
     actions = {e.action for e in events}
     assert {"import_preview", "import_commit"} <= actions
+
+def test_import_permission_denied_and_cross_tenant(
+    db_session: Session, make_client
+) -> None:
+    scope = _seed(db_session)
+    client = make_client(scope)
+    viewer = TenantScope(
+        workspace_id=scope.workspace_id,
+        company_id=scope.company_id,
+        branch_id=None,
+        user_id=uuid.uuid4(),
+        permissions=frozenset({"master_data.view"}),
+    )
+    content = _csv(["code,name", "C9,Viewer"])
+    preview_denied = make_client(viewer).post(
+        "/api/v1/master/customers/import/preview",
+        files={"file": ("c.csv", content, "text/csv")},
+    )
+    assert preview_denied.status_code == 403
+    preview = client.post(
+        "/api/v1/master/customers/import/preview",
+        files={"file": ("c.csv", content, "text/csv")},
+    )
+    assert preview.status_code == 200
+    pid = preview.json()["preview_id"]
+    commit_denied = make_client(viewer).post(
+        "/api/v1/master/customers/import/commit",
+        json={"preview_id": pid},
+        headers={"Idempotency-Key": "perm-key"},
+    )
+    assert commit_denied.status_code == 403
+    other = TenantScope(
+        workspace_id=uuid.uuid4(),
+        company_id=uuid.uuid4(),
+        branch_id=None,
+        user_id=uuid.uuid4(),
+        permissions=ALL_MASTER,
+    )
+    cross_tenant = make_client(other).post(
+        "/api/v1/master/customers/import/commit",
+        json={"preview_id": pid},
+        headers={"Idempotency-Key": "cross-key"},
+    )
+    assert cross_tenant.status_code == 404

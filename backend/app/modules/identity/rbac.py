@@ -25,10 +25,23 @@ from app.modules.identity.models import (
 def effective_permissions(db: Session, user: User, session: UserSession) -> frozenset[str]:
     """Resolved from DB on every request (FR-002 AC-5)."""
 
+    membership_conditions = [
+        Membership.user_id == user.id,
+        Membership.workspace_id == session.workspace_id,
+        Membership.status == MEMBERSHIP_ACTIVE,
+    ]
+    if session.company_id is not None:
+        membership_conditions.append(Membership.company_id == session.company_id)
     stmt = (
         select(RolePermission.permission_code)
         .join(RoleAssignment, RoleAssignment.role_id == RolePermission.role_id)
+        .join(
+            Membership,
+            (Membership.user_id == RoleAssignment.user_id)
+            & (Membership.workspace_id == RoleAssignment.workspace_id),
+        )
         .where(
+            *membership_conditions,
             RoleAssignment.user_id == user.id,
             RoleAssignment.workspace_id == session.workspace_id,
             or_(

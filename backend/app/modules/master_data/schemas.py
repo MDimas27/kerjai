@@ -48,6 +48,21 @@ class CurrencyCreate(CodeNameCreate):
             raise ValueError(str(exc)) from exc
 
 
+class CurrencyUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("code")
+    @classmethod
+    def _currency(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        try:
+            return validate_currency(v.strip().upper())
+        except MoneyError as exc:
+            raise ValueError(str(exc)) from exc
+
+
 class CurrencyRead(_ReadBase):
     pass
 

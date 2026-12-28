@@ -342,3 +342,31 @@ def test_user_status_permission_denied(
     )
     assert denied.status_code == 403
     assert denied.json()["error"]["code"] == "PERMISSION_DENIED"
+
+def test_inactive_membership_denies_session(
+    override_settings, client_factory, db_session: Session
+) -> None:
+    from app.modules.identity.models import Membership
+
+    override_settings(**BOOT)
+    owner = client_factory()
+    owner.post(
+        "/api/v1/auth/setup/bootstrap",
+        json=BOOTSTRAP_BODY,
+        headers={"X-Bootstrap-Token": "boot-token"},
+    )
+    owner_csrf = _login(owner, "owner@example.com", "BootstrapPassw0rd!")
+    staff = client_factory()
+    staff_id = _invite_and_accept(owner, owner_csrf, staff)
+    staff_login = staff.post(
+        "/api/v1/auth/login",
+        json={"email": "staff@example.com", "password": "StaffPassw0rd!!"},
+    )
+    assert staff_login.status_code == 200
+    assert staff.get("/api/v1/auth/me").status_code == 200
+    membership = db_session.execute(
+        select(Membership).where(Membership.user_id == uuid.UUID(staff_id))
+    ).scalar_one()
+    membership.status = "INACTIVE"
+    db_session.commit()
+    assert staff.get("/api/v1/auth/me").status_code == 401

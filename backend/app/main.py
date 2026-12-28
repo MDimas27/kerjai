@@ -32,8 +32,9 @@ def create_app() -> FastAPI:
 
     @app.get("/api/v1/meta")
     def meta() -> dict[str, str]:
-        # Minimal service metadata. System health (FR-101) is a separate task.
-        return {"app": settings.app_name, "environment": settings.environment}
+        # Minimal anonymous service metadata (F-07: no environment disclosure).
+        # System health (FR-101) is a separate task.
+        return {"app": settings.app_name}
 
     return app
 

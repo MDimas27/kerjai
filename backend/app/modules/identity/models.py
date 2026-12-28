@@ -106,7 +106,7 @@ class RolePermission(UUIDPrimaryKeyMixin, Base):
     __table_args__ = (UniqueConstraint("role_id", "permission_code", name="uq_role_perm"),)
 
     role_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("role.id", ondelete="CASCADE"), nullable=False, index=True
+        ForeignKey("role.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     permission_code: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
 
