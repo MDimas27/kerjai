@@ -1,6 +1,6 @@
 """Backup run model (FR-102; PRD §8 BackupRun).
 
-TODO-DECISION(OQ1): encryption algorithm/key management/key recovery pending PO.
+OQ1 decided Opsi (a) - ADR-014: AES-256-GCM + key file outside backup_root.
 TODO-DECISION(OD-08): no RPO/RTO numbers or drill schedule claims.
 TODO-DECISION(OD-20): no retention purge/offsite.
 TODO-DECISION(OQ5): deployment-level rows (workspace/company nullable).

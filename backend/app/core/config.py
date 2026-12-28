@@ -59,9 +59,11 @@ class Settings(BaseSettings):
     # the ARD stack (§1.1).
     malware_scan_enabled: bool = False
 
-    # FR-102 Backup & Restore. TODO-DECISION(OQ1/OD-08/OD-20): defaults are
-    # development placeholders; encryption algorithm/key and RPO/RTO/retention
-    # require PO decisions. Until then backups fail closed (never VERIFIED).
+    # FR-102 Backup & Restore. OQ1 decided Option (a) - ADR-014: AES-256-GCM
+    # (cryptography pin) + key file outside backup_root. Default "none" keeps
+    # backups fail-closed (never VERIFIED) until an operator configures both
+    # algorithm = "aes-256-gcm" and a valid key path. RPO/RTO (OD-08) and
+    # retention/offsite (OD-20) remain TODO-DECISION.
     backup_root: str = "./data/backups"
     backup_encryption_key_path: str = ""
     backup_encryption_algorithm: str = "none"

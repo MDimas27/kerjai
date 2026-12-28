@@ -157,7 +157,7 @@ export const messages: Record<string, string> = {
 
   "backup.title": "Backup & Restore",
   "backup.note":
-    "Enkripsi backup serta RPO/RTO menunggu keputusan PO (OQ1/OD-08). Tanpa enkripsi, backup gagal secara fail-closed dan tidak pernah dianggap berhasil.",
+    "Backup dienkripsi AES-256-GCM sebelum diverifikasi; tanpa konfigurasi enkripsi, backup gagal secara fail-closed. RPO/RTO masih menunggu keputusan PO (OD-08).",
   "backup.statusTitle": "Status Backup",
   "backup.lastBackup": "Backup terakhir",
   "backup.lastDrill": "Restore drill terakhir",

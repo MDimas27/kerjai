@@ -182,20 +182,22 @@ const demoDocumentVersion = {
 export const demoBackupRun = {
   id: "00000000-0000-0000-0000-000000000951",
   kind: "BACKUP",
-  status: "FAILED",
+  status: "VERIFIED",
   started_at: now,
   finished_at: now,
   duration_ms: 12,
   size_bytes: 1024,
   checksum_sha256: "b".repeat(64),
-  encryption_status: "NONE",
-  encryption_algorithm: null,
-  storage_location: "backup-demo.tar.gz",
-  verification_status: "FAILED",
-  verification_detail: "Verifikasi tidak dijalankan karena backup belum terenkripsi.",
-  error_summary:
-    "Enkripsi backup belum dikonfigurasi (TODO-DECISION(OQ1)); backup tidak dianggap berhasil.",
-  result_summary: null,
+  encryption_status: "ENCRYPTED",
+  encryption_algorithm: "aes-256-gcm",
+  storage_location: "backup-demo.tar.gz.enc",
+  verification_status: "PASSED",
+  verification_detail: "Backup terenkripsi dan terverifikasi (AES-256-GCM).",
+  error_summary: null,
+  result_summary: {
+    archive_checksum_sha256: "a".repeat(64),
+    archive_size_bytes: 1024,
+  },
   created_at: now,
   updated_at: now,
 };
@@ -211,8 +213,8 @@ export const demoHealth = {
     { name: "cloud_connection", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-18)" },
     {
       name: "backup",
-      status: "DEGRADED",
-      detail: "Backup terakhir berstatus FAILED (enkripsi pending — TODO-DECISION(OQ1)).",
+      status: "OK",
+      detail: "Backup terverifikasi terakhir tersedia.",
     },
     { name: "license", status: "NOT_CONFIGURED", detail: "TODO-DECISION(OD-09)" },
     { name: "version", status: "OK", detail: "app 0.1.0" },
@@ -426,7 +428,7 @@ export const handlers = [
     HttpResponse.json({
       last_backup: demoBackupRun,
       last_restore_drill: null,
-      backup_component_status: "DEGRADED",
+      backup_component_status: "OK",
     }),
   ),
   http.get("/api/v1/backup/runs", () =>
@@ -450,8 +452,16 @@ export const handlers = [
         ...demoBackupRun,
         id: "00000000-0000-0000-0000-000000000953",
         kind: "RESTORE_DRILL",
-        error_summary:
-          "Belum ada backup terverifikasi+terenkripsi (enkripsi pending — TODO-DECISION(OQ1)).",
+        verification_detail:
+          "Restore drill terisolasi lulus (arsip terenkripsi didekripsi).",
+        result_summary: {
+          database_restored: true,
+          database_validation: "sqlite_integrity_ok",
+          documents_restored: 1,
+          integrity: "passed",
+          isolated_environment: true,
+          decrypted: true,
+        },
       },
       { status: 201 },
     ),

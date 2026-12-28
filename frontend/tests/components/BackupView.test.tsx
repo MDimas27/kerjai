@@ -38,7 +38,7 @@ const failedRun = {
   verification_status: "FAILED",
   verification_detail: "Verifikasi tidak dijalankan karena backup belum terenkripsi.",
   error_summary:
-    "Enkripsi backup belum dikonfigurasi (TODO-DECISION(OQ1)); backup tidak dianggap berhasil.",
+    "Enkripsi backup belum dikonfigurasi; backup tidak dianggap berhasil.",
   result_summary: null,
   created_at: now,
   updated_at: now,
@@ -93,7 +93,7 @@ describe("BackupView (SCR-BACKUP-01)", () => {
     expect(await screen.findByRole("heading", { name: "Backup & Restore" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Jalankan Backup" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Jalankan Restore Drill" })).toBeInTheDocument();
-    expect(screen.getAllByText(/TODO-DECISION\(OQ1\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/belum dikonfigurasi/).length).toBeGreaterThan(0);
     expect(screen.getByText("BACKUP")).toBeInTheDocument();
   });
 

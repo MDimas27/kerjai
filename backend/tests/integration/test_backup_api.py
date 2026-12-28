@@ -111,7 +111,7 @@ def test_backup_trigger_idempotency_status_list_and_audit(
     assert body["status"] == "FAILED"
     assert body["encryption_status"] == "NONE"
     assert body["verification_status"] == "FAILED"
-    assert "TODO-DECISION(OQ1)" in (body["error_summary"] or "")
+    assert "belum dikonfigurasi" in (body["error_summary"] or "")
     assert body["storage_location"]
     assert body["size_bytes"] and body["checksum_sha256"]
     run_id = body["id"]
@@ -145,7 +145,7 @@ def test_backup_trigger_idempotency_status_list_and_audit(
     drill_body = drill.json()
     assert drill_body["kind"] == "RESTORE_DRILL"
     assert drill_body["status"] == "FAILED"
-    assert "TODO-DECISION(OQ1)" in (drill_body["error_summary"] or "")
+    assert drill_body["error_summary"] == "Belum ada backup terverifikasi+terenkripsi."
 
     cross_kind = client.post(
         "/api/v1/backup/restore-drill", headers={"Idempotency-Key": "api-1"}
@@ -178,3 +178,64 @@ def test_idempotency_key_is_scoped_to_requester_scope(
     )
     assert cross.status_code == 409
     assert cross.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+
+def test_backup_api_encrypted_flow_verified_drill_and_audit(
+    db_session: Session, make_client, override_settings, tmp_path: Path
+) -> None:
+    from app.modules.backup import crypto
+
+    db_file = tmp_path / "app.sqlite"
+    import sqlite3
+
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute("CREATE TABLE demo (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO demo (id) VALUES (1)")
+        conn.commit()
+    finally:
+        conn.close()
+    docs = tmp_path / "docs"
+    docs.mkdir(exist_ok=True)
+    (docs / "doc.txt").write_bytes(b"doc-content")
+    key_path = crypto.write_key_file(tmp_path / "keys" / "api.key")
+    override_settings(
+        KERJAI_BACKUP_ROOT=str(tmp_path / "backups"),
+        KERJAI_DOCUMENT_STORAGE_ROOT=str(docs),
+        KERJAI_DATABASE_URL=f"sqlite:///{db_file.as_posix()}",
+        KERJAI_BACKUP_ENCRYPTION_ALGORITHM="aes-256-gcm",
+        KERJAI_BACKUP_ENCRYPTION_KEY_PATH=str(key_path),
+    )
+    scope = _scope()
+    client = make_client(scope)
+
+    created = client.post("/api/v1/backup/runs", headers={"Idempotency-Key": "api-enc-1"})
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["status"] == "VERIFIED"
+    assert body["encryption_status"] == "ENCRYPTED"
+    assert body["encryption_algorithm"] == "aes-256-gcm"
+    assert body["verification_status"] == "PASSED"
+    assert body["error_summary"] is None
+    assert body["storage_location"].endswith(".enc")
+
+    status = client.get("/api/v1/backup/status").json()
+    assert status["backup_component_status"] == "OK"
+
+    drill = client.post(
+        "/api/v1/backup/restore-drill", headers={"Idempotency-Key": "api-enc-2"}
+    )
+    assert drill.status_code == 201, drill.text
+    drill_body = drill.json()
+    assert drill_body["status"] == "VERIFIED"
+    assert drill_body["verification_status"] == "PASSED"
+    assert drill_body["result_summary"]["decrypted"] is True
+    combined = str(body) + str(drill_body)
+    assert key_path.read_text(encoding="ascii").strip() not in combined
+    actions = {
+        e.action
+        for e in db_session.execute(
+            select(AuditEvent).where(AuditEvent.entity == "backup_run")
+        ).scalars().all()
+    }
+    assert {"backup", "restore_drill", "decrypt"} <= actions

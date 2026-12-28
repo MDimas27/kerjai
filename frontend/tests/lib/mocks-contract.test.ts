@@ -29,16 +29,18 @@ describe("MSW handlers follow the draft API contract", () => {
 
   it("backup mock payloads match BackupRun/BackupStatus contract (FR-102)", () => {
     expect(demoBackupRun.kind).toBe("BACKUP");
-    expect(demoBackupRun.status).toBe("FAILED");
-    expect(demoBackupRun.encryption_status).toBe("NONE");
-    expect(demoBackupRun.verification_status).toBe("FAILED");
-    expect(demoBackupRun.error_summary).toContain("TODO-DECISION(OQ1)");
+    expect(demoBackupRun.status).toBe("VERIFIED");
+    expect(demoBackupRun.encryption_status).toBe("ENCRYPTED");
+    expect(demoBackupRun.encryption_algorithm).toBe("aes-256-gcm");
+    expect(demoBackupRun.verification_status).toBe("PASSED");
+    expect(demoBackupRun.error_summary).toBeNull();
+    expect(demoBackupRun.storage_location).toMatch(/\.enc$/);
     expect(demoBackupRun.checksum_sha256).toMatch(/^[0-9a-f]{64}$/);
 
     const byName = Object.fromEntries(
       demoHealth.components.map((c) => [c.name, c.status]),
     );
-    expect(byName.backup).toBe("DEGRADED");
+    expect(byName.backup).toBe("OK");
     expect(demoHealth.versions.alembic_head).toBe("0009_backup_run");
   });
 

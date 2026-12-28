@@ -1,8 +1,20 @@
+import fs from "node:fs";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
 const backendDir = path.resolve(__dirname, "../backend");
 const frontendDir = __dirname;
+// FR-102 AC-1/AC-5; ADR-014: e2e backend runs with encryption configured.
+// Key file lives outside backup_root; both paths are cleaned up after e2e runs.
+const backupRoot = path.join(backendDir, "data", "e2e-backups");
+const backupKeyPath = path.join(backendDir, "data", "e2e-backup.key");
+fs.rmSync(path.join(backendDir, "data"), { recursive: true, force: true });
+fs.mkdirSync(backupRoot, { recursive: true });
+fs.writeFileSync(backupKeyPath, `${randomBytes(32).toString("hex")}\n`, {
+  encoding: "ascii",
+  mode: 0o600,
+});
 const python =
   process.env.KERJAI_E2E_PYTHON ??
   (process.platform === "win32"
@@ -35,6 +47,9 @@ export default defineConfig({
         KERJAI_PASSWORD_MIN_LENGTH: "12",
         KERJAI_LOGIN_RATE_LIMIT_MAX_ATTEMPTS: "5",
         KERJAI_COOKIE_SECURE: "false",
+        KERJAI_BACKUP_ROOT: backupRoot,
+        KERJAI_BACKUP_ENCRYPTION_KEY_PATH: backupKeyPath,
+        KERJAI_BACKUP_ENCRYPTION_ALGORITHM: "aes-256-gcm",
       },
     },
     {

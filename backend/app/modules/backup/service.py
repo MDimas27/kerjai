@@ -1,12 +1,14 @@
 """Backup services (FR-102; US-072; INV-27/28/33; ARD §12.4).
 
-Fail-closed encryption policy (TODO-DECISION(OQ1)): no backup is marked
-VERIFIED until encrypted + verified. RPO/RTO targets and schedule are NOT
-defined here (OD-08) - only actual measured durations are stored.
+Encryption policy (OQ1 Opsi (a); ADR-014): backup archives are encrypted with
+AES-256-GCM before verification; no backup is marked VERIFIED until encrypted +
+verified (fail-closed if encryption is unconfigured). RPO/RTO targets and
+schedule are NOT defined here (OD-08) - only actual measured durations are stored.
 """
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -15,13 +17,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError, get_correlation_id
 from app.core.models_base import utcnow
 from app.core.tenant_context import TenantScope
 from app.modules.audit.schemas import AuditEventDraft
 from app.modules.audit.service import AuditService
-from app.modules.backup import archive
+from app.modules.backup import archive, crypto
 from app.modules.backup.drill import restore_archive_isolated
 from app.modules.backup.models import (
     ENCRYPTION_ENCRYPTED,
@@ -158,10 +160,25 @@ def _replay_or_conflict(
     return existing, True
 
 
+def _prepare_encryption(settings: Settings) -> tuple[str, Path] | None:
+    """Return (algorithm, key_path) when configured; None = fail-closed default."""
+
+    algorithm = crypto.normalize_algorithm(settings.backup_encryption_algorithm)
+    if algorithm in ("", "none"):
+        return None
+    resolved = crypto.resolve_algorithm(algorithm)
+    raw_key_path = settings.backup_encryption_key_path.strip()
+    if not raw_key_path:
+        raise archive.BackupError("File key enkripsi backup belum dikonfigurasi.")
+    key_path = Path(raw_key_path)
+    crypto.load_key(key_path, backup_root=Path(settings.backup_root))
+    return resolved, key_path
+
+
 def run_backup(
     db: Session, scope: TenantScope, *, idempotency_key: str
 ) -> tuple[BackupRun, bool]:
-    """Create backup archive; fail-closed until encryption is implemented (OQ1)."""
+    """Create, encrypt, and verify a backup archive (FR-102 AC-1/AC-6; ADR-014)."""
 
     key = _validate_idempotency_key(idempotency_key)
     repo = BackupRepository(db)
@@ -198,54 +215,117 @@ def run_backup(
         raise _conflict() from None
 
     try:
-        result = archive.build_archive(
-            database_url=settings.database_url,
-            docs_root=settings.document_storage_root,
-            backup_root=settings.backup_root,
-            app_version=settings.app_version,
-            alembic_head=alembic_head,
-        )
+        encryption = _prepare_encryption(settings)
     except Exception as exc:
         _finish(
             run,
             started=started,
             status=STATUS_FAILED,
             verification_status=VERIFICATION_FAILED,
-            verification_detail="Backup gagal dibuat.",
+            verification_detail="Konfigurasi enkripsi backup tidak valid.",
             error_summary=_error_text(exc),
         )
     else:
-        run.storage_location = result.path.name
-        run.size_bytes = result.size_bytes
-        run.checksum_sha256 = result.checksum_sha256
-        algorithm = settings.backup_encryption_algorithm.strip().lower()
-        key_path = settings.backup_encryption_key_path.strip()
-        if algorithm in ("", "none") or not key_path:
-            # FR-102 AC-1/AC-6 + INV-28: fail closed; raw archive kept for operator.
+        try:
+            result = archive.build_archive(
+                database_url=settings.database_url,
+                docs_root=settings.document_storage_root,
+                backup_root=settings.backup_root,
+                app_version=settings.app_version,
+                alembic_head=alembic_head,
+            )
+        except Exception as exc:
             _finish(
                 run,
                 started=started,
                 status=STATUS_FAILED,
                 verification_status=VERIFICATION_FAILED,
-                verification_detail="Verifikasi tidak dijalankan karena backup belum terenkripsi.",
-                error_summary=(
-                    "Enkripsi backup belum dikonfigurasi (TODO-DECISION(OQ1)); "
-                    "backup tidak dianggap berhasil."
-                ),
+                verification_detail="Backup gagal dibuat.",
+                error_summary=_error_text(exc),
             )
         else:
-            # TODO-DECISION(OQ1): S-6 encryption is BLOCKED until PO decides;
-            # fail closed instead of creating plaintext "verified" backups.
-            _finish(
-                run,
-                started=started,
-                status=STATUS_FAILED,
-                verification_status=VERIFICATION_FAILED,
-                verification_detail="Enkripsi backup belum diimplementasikan.",
-                error_summary=(
-                    "Algoritma enkripsi backup belum diimplementasikan (TODO-DECISION(OQ1))."
-                ),
-            )
+            if encryption is None:
+                # FR-102 AC-1/AC-6 + INV-28: fail closed while encryption is
+                # unconfigured; raw archive kept for operator inspection.
+                run.storage_location = result.path.name
+                run.size_bytes = result.size_bytes
+                run.checksum_sha256 = result.checksum_sha256
+                _finish(
+                    run,
+                    started=started,
+                    status=STATUS_FAILED,
+                    verification_status=VERIFICATION_FAILED,
+                    verification_detail=(
+                        "Verifikasi tidak dijalankan karena backup belum terenkripsi."
+                    ),
+                    error_summary=(
+                        "Enkripsi backup belum dikonfigurasi; backup tidak dianggap berhasil."
+                    ),
+                )
+            else:
+                algorithm, key_path = encryption
+                run.encryption_algorithm = algorithm
+                plain_path = result.path
+                enc_path = plain_path.with_name(plain_path.name + ".enc")
+                try:
+                    crypto.encrypt_file(
+                        plain_path,
+                        enc_path,
+                        key_path,
+                        backup_root=Path(settings.backup_root),
+                    )
+                    enc_checksum = archive.sha256_file(enc_path)
+                    enc_size = enc_path.stat().st_size
+                    verify_dir = tempfile.TemporaryDirectory(
+                        prefix="kerjai-backup-verify-"
+                    )
+                    try:
+                        dec_path = Path(verify_dir.name) / "archive.tar.gz"
+                        crypto.decrypt_file(
+                            enc_path,
+                            dec_path,
+                            key_path,
+                            backup_root=Path(settings.backup_root),
+                        )
+                        ok, _detail = verify_archive(dec_path, result.checksum_sha256)
+                    finally:
+                        verify_dir.cleanup()
+                    if not ok:
+                        raise archive.BackupError(
+                            "Verifikasi backup terenkripsi gagal."
+                        )
+                except Exception as exc:
+                    plain_path.unlink(missing_ok=True)
+                    enc_path.unlink(missing_ok=True)
+                    run.storage_location = None
+                    _finish(
+                        run,
+                        started=started,
+                        status=STATUS_FAILED,
+                        verification_status=VERIFICATION_FAILED,
+                        verification_detail="Verifikasi backup terenkripsi gagal.",
+                        error_summary=_error_text(exc),
+                    )
+                else:
+                    # Plaintext archive never stays at rest after successful
+                    # encryption (FR-102 AC-1; INV-28).
+                    plain_path.unlink(missing_ok=True)
+                    run.storage_location = enc_path.name
+                    run.size_bytes = enc_size
+                    run.checksum_sha256 = enc_checksum
+                    run.encryption_status = ENCRYPTION_ENCRYPTED
+                    run.encryption_algorithm = algorithm
+                    _finish(
+                        run,
+                        started=started,
+                        status=STATUS_VERIFIED,
+                        verification_status=VERIFICATION_PASSED,
+                        verification_detail="Backup terenkripsi dan terverifikasi (AES-256-GCM).",
+                        result_summary={
+                            "archive_checksum_sha256": result.checksum_sha256,
+                            "archive_size_bytes": result.size_bytes,
+                        },
+                    )
 
     _audit(
         db,
@@ -257,6 +337,7 @@ def run_backup(
             "size_bytes": run.size_bytes,
             "duration_ms": run.duration_ms,
             "storage_location": run.storage_location,
+            "encryption_algorithm": run.encryption_algorithm,
         },
     )
     db.commit()
@@ -267,10 +348,11 @@ def run_backup(
 def run_restore_drill(
     db: Session, scope: TenantScope, *, idempotency_key: str
 ) -> tuple[BackupRun, bool]:
-    """Isolated restore drill (FR-102 AC-3/AC-4; US-072; TS-13).
+    """Isolated restore drill with decryption (FR-102 AC-3/AC-4; US-072; TS-13).
 
-    Requires a VERIFIED + ENCRYPTED backup; until OQ1/S-6 is decided that
-    prerequisite never exists, so the drill fails closed with a safe message.
+    Requires a VERIFIED + ENCRYPTED backup; decrypts the archive into a temp
+    dir using the configured key (key recovery = separate key-file copy),
+    verifies, then runs the isolated restore drill.
     """
 
     key = _validate_idempotency_key(idempotency_key)
@@ -304,6 +386,8 @@ def run_restore_drill(
         raise _conflict() from None
 
     backup = repo.latest_verified_encrypted_backup()
+    decrypt_attempted = False
+    decrypt_ok = False
     if backup is None:
         _finish(
             run,
@@ -311,47 +395,86 @@ def run_restore_drill(
             status=STATUS_FAILED,
             verification_status=VERIFICATION_FAILED,
             verification_detail="Prasyarat restore drill tidak terpenuhi.",
-            error_summary=(
-                "Belum ada backup terverifikasi+terenkripsi "
-                "(enkripsi pending — TODO-DECISION(OQ1))."
-            ),
+            error_summary="Belum ada backup terverifikasi+terenkripsi.",
         )
     else:
+        decrypt_attempted = True
         archive_path = Path(settings.backup_root) / str(backup.storage_location)
+        key_path_str = settings.backup_encryption_key_path.strip()
+        expected_plain: str | None = None
+        if isinstance(backup.result_summary, dict):
+            candidate = backup.result_summary.get("archive_checksum_sha256")
+            if isinstance(candidate, str):
+                expected_plain = candidate
         try:
-            ok, detail = verify_archive(archive_path, backup.checksum_sha256)
-        except Exception:
-            ok, detail = False, "Verifikasi arsip backup gagal dibaca."
-        if not ok:
+            if not archive_path.is_file():
+                raise archive.BackupError("Arsip backup terenkripsi tidak ditemukan.")
+            if backup.checksum_sha256 and (
+                archive.sha256_file(archive_path) != backup.checksum_sha256
+            ):
+                raise archive.BackupError(
+                    "Checksum arsip backup terenkripsi tidak cocok."
+                )
+            if not key_path_str:
+                raise archive.BackupError(
+                    "File key enkripsi backup belum dikonfigurasi."
+                )
+            key_path = Path(key_path_str)
+            with tempfile.TemporaryDirectory(prefix="kerjai-restore-drill-") as workdir:
+                dec_path = Path(workdir) / "archive.tar.gz"
+                crypto.decrypt_file(
+                    archive_path,
+                    dec_path,
+                    key_path,
+                    backup_root=Path(settings.backup_root),
+                )
+                decrypt_ok = True
+                ok, detail = verify_archive(dec_path, expected_plain)
+                if not ok:
+                    _finish(
+                        run,
+                        started=started,
+                        status=STATUS_FAILED,
+                        verification_status=VERIFICATION_FAILED,
+                        verification_detail=detail,
+                        error_summary=(
+                            "Verifikasi arsip backup untuk restore drill gagal."
+                        ),
+                    )
+                else:
+                    try:
+                        summary = restore_archive_isolated(dec_path)
+                    except Exception as exc:
+                        _finish(
+                            run,
+                            started=started,
+                            status=STATUS_FAILED,
+                            verification_status=VERIFICATION_FAILED,
+                            verification_detail="Restore drill gagal.",
+                            error_summary=_error_text(exc),
+                        )
+                    else:
+                        summary["decrypted"] = True
+                        _finish(
+                            run,
+                            started=started,
+                            status=STATUS_VERIFIED,
+                            verification_status=VERIFICATION_PASSED,
+                            verification_detail=(
+                                "Restore drill terisolasi lulus "
+                                "(arsip terenkripsi didekripsi)."
+                            ),
+                            result_summary=summary,
+                        )
+        except Exception as exc:
             _finish(
                 run,
                 started=started,
                 status=STATUS_FAILED,
                 verification_status=VERIFICATION_FAILED,
-                verification_detail=detail,
-                error_summary="Verifikasi arsip backup untuk restore drill gagal.",
+                verification_detail="Restore drill gagal.",
+                error_summary=_error_text(exc),
             )
-        else:
-            try:
-                summary = restore_archive_isolated(archive_path)
-            except Exception as exc:
-                _finish(
-                    run,
-                    started=started,
-                    status=STATUS_FAILED,
-                    verification_status=VERIFICATION_FAILED,
-                    verification_detail="Restore drill gagal.",
-                    error_summary=_error_text(exc),
-                )
-            else:
-                _finish(
-                    run,
-                    started=started,
-                    status=STATUS_VERIFIED,
-                    verification_status=VERIFICATION_PASSED,
-                    verification_detail="Restore drill terisolasi lulus.",
-                    result_summary=summary,
-                )
 
     _audit(
         db,
@@ -362,8 +485,21 @@ def run_restore_drill(
         extra={
             "backup_run_id": str(backup.id) if backup is not None else None,
             "duration_ms": run.duration_ms,
+            "decrypted": decrypt_ok,
         },
     )
+    if backup is not None and decrypt_attempted:
+        _audit(
+            db,
+            scope,
+            action="decrypt",
+            run=run,
+            status="PASSED" if decrypt_ok else VERIFICATION_FAILED,
+            extra={
+                "backup_run_id": str(backup.id),
+                "encryption_algorithm": backup.encryption_algorithm,
+            },
+        )
     db.commit()
     db.refresh(run)
     return run, False

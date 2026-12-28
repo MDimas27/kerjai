@@ -21,7 +21,7 @@ async function bootstrap(request: APIRequestContext) {
   expect([201, 409]).toContain(resp.status());
 }
 
-test("backup page shows fail-closed runs and triggers backup/drill", async ({
+test("backup page shows encrypted verified runs and triggers backup/drill", async ({
   page,
   request,
 }) => {
@@ -39,23 +39,29 @@ test("backup page shows fail-closed runs and triggers backup/drill", async ({
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Jalankan Backup" }).click();
-  await expect(page.getByText(/TODO-DECISION\(OQ1\)/).first()).toBeVisible();
   const latestRow = page.locator("tbody tr", { hasText: "BACKUP" }).first();
-  await expect(latestRow).toContainText("FAILED");
-  await expect(latestRow).toContainText("NONE");
+  await expect(latestRow).toContainText("VERIFIED");
+  await expect(latestRow).toContainText("ENCRYPTED");
+  await expect(latestRow).toContainText("PASSED");
+  await expect(page.getByText(/TODO-DECISION\(OQ1\)/)).toHaveCount(0);
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Jalankan Restore Drill" }).click();
   const drillRow = page.locator("tbody tr", { hasText: "RESTORE_DRILL" }).first();
   await expect(drillRow).toBeVisible();
-  await expect(drillRow).toContainText("FAILED");
+  await expect(drillRow).toContainText("VERIFIED");
+  await expect(drillRow).toContainText("PASSED");
 
   const statusResp = await page.request.get(`${API}/backup/status`);
   expect(statusResp.status()).toBe(200);
   const status = await statusResp.json();
   expect(status.last_backup).not.toBeNull();
   expect(status.last_restore_drill).not.toBeNull();
-  expect(status.backup_component_status).toBe("DEGRADED");
+  expect(status.last_backup.encryption_status).toBe("ENCRYPTED");
+  expect(status.last_backup.encryption_algorithm).toBe("aes-256-gcm");
+  expect(status.last_restore_drill.status).toBe("VERIFIED");
+  expect(status.last_restore_drill.result_summary.decrypted).toBe(true);
+  expect(status.backup_component_status).toBe("OK");
 
   const runsResp = await page.request.get(`${API}/backup/runs`);
   expect(runsResp.status()).toBe(200);
