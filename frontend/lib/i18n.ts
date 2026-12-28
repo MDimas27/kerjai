@@ -11,6 +11,11 @@ export const messages: Record<string, string> = {
   "nav.logout": "Keluar",
   "nav.singleCompanyNote": "Mode single company (struktur siap ekspansi).",
 
+  "landing.title": "Beranda",
+  "landing.welcome": "Selamat datang",
+  "landing.scope": "Workspace aktif",
+  "landing.noAccess": "Akun Anda belum memiliki menu yang dapat diakses. Hubungi admin workspace.",
+
   "login.title": "Masuk ke KERJAI",
   "login.subtitle": "Gunakan akun yang diundang oleh admin workspace.",
   "login.email": "Email",

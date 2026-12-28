@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { LandingView } from "@/features/workspace/LandingView";
 
 export default function SettingsPage() {
-  redirect("/settings/workspace");
+  return <LandingView />;
 }

@@ -33,10 +33,12 @@ test("happy path: login, workspace, invite, assign role, master data, audit", as
   await page.getByLabel("Email").fill(ADMIN.email);
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace/);
+  await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByText("E2E Company").first()).toBeVisible();
 
-  // workspace & company: create branch
+  // workspace & company: navigate from landing then create branch
+  await page.getByRole("link", { name: "Workspace & Company" }).first().click();
+  await expect(page).toHaveURL(/\/settings\/workspace/);
   await page.getByLabel("Nama cabang").fill("Gudang E2E");
   await page.getByRole("button", { name: "Tambah" }).click();
   await expect(page.getByText("Gudang E2E")).toBeVisible();
@@ -93,9 +95,11 @@ test("exception: invalid login shows Indonesian error and auditor sees limited n
   await page.getByLabel("Password").fill("StaffPassw0rd!!");
   await page.getByLabel("Email").fill("staff@example.com");
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace/);
-  // staff has auditor role: only audit (and master_data.view nav? visibleNav needs role.view? no)
-  await expect(page.getByRole("link", { name: "Audit & Keamanan" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  // staff has auditor role: landing is permission-aware (no 403 error state)
+  await expect(page.getByRole("heading", { name: "Beranda" })).toBeVisible();
+  await expect(page.locator('p[role="alert"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Audit & Keamanan" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Pengguna" })).not.toBeVisible();
   await page.goto("/settings/users");
   await expect(page.locator('p[role="alert"]')).toContainText("Terjadi kesalahan");

@@ -35,7 +35,7 @@ export function LoginForm({ submit, onSuccess }: Props) {
           body: { email, password },
         });
         if (onSuccess) onSuccess();
-        else router.push("/settings/workspace");
+        else router.push("/settings");
       }
     } catch (err) {
       if (err instanceof ApiError) {

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MasterDataView } from "@/features/master-data/MasterDataView";
 import { RolesView } from "@/features/identity/RolesView";
 import { UsersView } from "@/features/identity/UsersView";
+import { LandingView } from "@/features/workspace/LandingView";
 import { WorkspaceView } from "@/features/workspace/WorkspaceView";
 
 vi.mock("next/navigation", () => ({
@@ -54,11 +55,13 @@ const me = {
 
 const now = "2026-12-28T00:00:00Z";
 
-function stubFetch() {
+function stubFetch(overrides?: (url: string) => Response | null) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
+      const overridden = overrides?.(url);
+      if (overridden) return Promise.resolve(overridden);
       if (url.includes("/auth/me")) return Promise.resolve(jsonResponse(me));
       if (url.includes("/workspace")) {
         return Promise.resolve(
@@ -157,5 +160,43 @@ describe("R0 view components", () => {
     expect(await screen.findByRole("heading", { name: "Master Data" })).toBeInTheDocument();
     expect(screen.getByText(/menunggu OD-02/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Customer" })).toBeInTheDocument();
+  });
+
+  it("shows error state when API denies a view (F-05)", async () => {
+    stubFetch((url) =>
+      url.includes("/companies")
+        ? new Response(
+            JSON.stringify({
+              error: {
+                code: "PERMISSION_DENIED",
+                message: "Anda tidak memiliki izin untuk aksi ini.",
+                details: [],
+                correlation_id: "c",
+              },
+            }),
+            { status: 403, headers: { "Content-Type": "application/json" } },
+          )
+        : null,
+    );
+    renderView(<WorkspaceView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Terjadi kesalahan.");
+  });
+
+  it("shows empty state for empty users list (F-05)", async () => {
+    stubFetch((url) => (url.includes("/identity/users") ? jsonResponse([]) : null));
+    renderView(<UsersView />);
+    expect(await screen.findByText("Belum ada data.")).toBeInTheDocument();
+  });
+
+  it("LandingView is permission-aware for non-admin roles (F-02)", async () => {
+    stubFetch((url) =>
+      url.includes("/auth/me")
+        ? jsonResponse({ ...me, permissions: ["audit.view", "audit.export", "master_data.view"] })
+        : null,
+    );
+    renderView(<LandingView />);
+    expect(await screen.findByRole("heading", { name: "Beranda" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Audit & Keamanan" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Workspace & Company" })).not.toBeInTheDocument();
   });
 });
