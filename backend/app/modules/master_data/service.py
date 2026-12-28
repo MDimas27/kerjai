@@ -254,7 +254,12 @@ def get_entity(db: Session, scope: TenantScope, resource: str, entity_id: UUID) 
 
 
 def create_entity(
-    db: Session, scope: TenantScope, resource: str, payload: Mapping[str, Any]
+    db: Session,
+    scope: TenantScope,
+    resource: str,
+    payload: Mapping[str, Any],
+    *,
+    commit: bool = True,
 ) -> Any:
     cfg = get_config(resource)
     data = validate_payload(cfg.create_schema, payload)
@@ -280,8 +285,11 @@ def create_entity(
         before=None,
         after=_snapshot(cfg, obj),
     )
-    db.commit()
-    db.refresh(obj)
+    if commit:
+        db.commit()
+        db.refresh(obj)
+    else:
+        db.flush()
     return obj
 
 

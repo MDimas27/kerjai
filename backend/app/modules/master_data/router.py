@@ -3,14 +3,20 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, File, Header, Query, UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.permissions import permission_guard
 from app.core.tenant_context import TenantScope
 from app.modules.identity.deps import get_current_scope
-from app.modules.master_data import service
+from app.modules.master_data import import_service, service
+from app.modules.master_data.import_schemas import (
+    ImportCommitRequest,
+    ImportCommitResponse,
+    ImportPreviewResponse,
+)
 from app.modules.master_data.schemas import ReasonRequest
 from app.shared.pagination import PageParams, meta_for
 
@@ -88,6 +94,39 @@ def _register_resource(cfg: service.ResourceConfig) -> None:
 
 for _cfg in service.RESOURCES.values():
     _register_resource(_cfg)
+
+
+@router.post("/{resource}/import/preview", response_model=ImportPreviewResponse)
+async def preview_import(
+    resource: str,
+    db: DbSession,
+    scope: Annotated[TenantScope, Depends(_guard("master_data.create"))],
+    file: Annotated[UploadFile, File()],
+) -> dict[str, Any]:
+    settings = get_settings()
+    content = await file.read(settings.max_import_bytes + 1)
+    batch = import_service.preview_import(
+        db,
+        scope,
+        resource,
+        file.filename or "",
+        file.content_type,
+        content,
+    )
+    return import_service.preview_summary(batch)
+
+
+@router.post("/{resource}/import/commit", response_model=ImportCommitResponse)
+def commit_import(
+    resource: str,
+    payload: ImportCommitRequest,
+    db: DbSession,
+    scope: Annotated[TenantScope, Depends(_guard("master_data.create"))],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict[str, Any]:
+    return import_service.commit_import(
+        db, scope, resource, payload.preview_id, idempotency_key or ""
+    )
 
 
 @router.get("/uom-conversions")

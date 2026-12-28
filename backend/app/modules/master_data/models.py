@@ -7,9 +7,11 @@ TODO-DECISION(OD-03): TaxCode is reference data only (no rate, no tax engine).
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -122,3 +124,23 @@ class TaxCode(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=STATUS_ACTIVE)
     # TODO-DECISION(OD-03): no tax rate / calculation rule here.
+
+
+class MasterImportBatch(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
+    __tablename__ = "master_import_batch"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "company_id", "idempotency_key", name="uq_import_idempotency"
+        ),
+    )
+
+    resource: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PREVIEWED")
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    errors: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    duplicate_candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    committed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
