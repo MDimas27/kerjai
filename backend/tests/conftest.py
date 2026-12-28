@@ -46,14 +46,24 @@ def override_settings(monkeypatch):
 
 
 @pytest.fixture
-def auth_client(db_session: Session):
-    app = create_app()
+def client_factory(db_session: Session):
+    """Create independent TestClient instances (separate cookie jars) sharing the DB."""
 
-    def _override_db():
-        yield db_session
+    def _make() -> TestClient:
+        app = create_app()
 
-    app.dependency_overrides[get_db] = _override_db
-    return TestClient(app)
+        def _override_db():
+            yield db_session
+
+        app.dependency_overrides[get_db] = _override_db
+        return TestClient(app)
+
+    return _make
+
+
+@pytest.fixture
+def auth_client(db_session: Session, client_factory):
+    return client_factory()
 
 
 @pytest.fixture

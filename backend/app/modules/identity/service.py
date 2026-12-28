@@ -38,9 +38,11 @@ from app.modules.identity.models import (
     USER_LOCKED,
     InviteToken,
     Membership,
+    RoleAssignment,
     User,
     UserSession,
 )
+from app.modules.identity.permission_registry import seed_roles
 from app.modules.identity.repository import (
     InviteRepository,
     MembershipRepository,
@@ -201,6 +203,16 @@ def bootstrap(db: Session, token: str, data: BootstrapRequest) -> User:
         status=MEMBERSHIP_ACTIVE,
     )
     MembershipRepository(db).add(membership)
+    # Seed the standard FR-002 AC-2 roles and make the bootstrap admin Owner.
+    roles = seed_roles(db)
+    db.add(
+        RoleAssignment(
+            user_id=user.id,
+            role_id=roles["owner"].id,
+            workspace_id=workspace.id,
+            company_id=company.id,
+        )
+    )
     audit_scope = TenantScope(
         workspace_id=workspace.id,
         company_id=company.id,
@@ -504,9 +516,8 @@ def list_users(db: Session, scope: TenantScope) -> list[User]:
 
 
 def effective_permissions(db: Session, user: User, session: UserSession) -> frozenset[str]:
-    """Resolve effective permissions per request (FR-002 AC-5).
+    """Resolve effective permissions per request (FR-002 AC-5)."""
 
-    Role tables are introduced in S-6; until then no role grants exist.
-    """
+    from app.modules.identity import rbac
 
-    return frozenset()
+    return rbac.effective_permissions(db, user, session)

@@ -12,9 +12,10 @@ from app.core.database import get_db
 from app.core.permissions import permission_guard
 from app.core.security import clear_session_cookies, set_session_cookies
 from app.core.tenant_context import TenantScope
-from app.modules.identity import service
+from app.modules.identity import rbac, service
 from app.modules.identity.deps import get_current_scope, get_current_session
 from app.modules.identity.models import User, UserSession
+from app.modules.identity.permission_registry import all_permissions
 from app.modules.identity.repository import MembershipRepository
 from app.modules.identity.schemas import (
     AcceptInviteRequest,
@@ -24,6 +25,9 @@ from app.modules.identity.schemas import (
     LoginResponse,
     MembershipRead,
     MeResponse,
+    RoleAssignmentRead,
+    RoleAssignmentRequest,
+    RoleRead,
     UserInviteRequest,
     UserInviteResponse,
     UserRead,
@@ -200,4 +204,63 @@ def lock_user(
 ) -> UserRead:
     return UserRead.model_validate(
         service.set_user_status(db, scope, user_id, "lock", payload.reason)
+    )
+
+
+@identity_router.get("/roles", response_model=list[RoleRead])
+def list_roles(
+    db: DbSession,
+    scope: Annotated[TenantScope, Depends(_guard("role.view"))],
+) -> list[RoleRead]:
+    return [
+        RoleRead(code=role.code, name=role.name, permissions=perms)
+        for role, perms in rbac.list_roles(db)
+    ]
+
+
+@identity_router.get("/permissions", response_model=list[str])
+def list_permissions(
+    scope: Annotated[TenantScope, Depends(_guard("role.view"))],
+) -> list[str]:
+    return all_permissions()
+
+
+@identity_router.get("/users/{user_id}/role-assignments", response_model=list[RoleAssignmentRead])
+def list_user_role_assignments(
+    user_id: UUID,
+    db: DbSession,
+    scope: Annotated[TenantScope, Depends(_guard("user.view"))],
+) -> list[RoleAssignmentRead]:
+    return [
+        RoleAssignmentRead(
+            id=assignment.id,
+            role_code=role.code,
+            user_id=assignment.user_id,
+            workspace_id=assignment.workspace_id,
+            company_id=assignment.company_id,
+        )
+        for assignment, role in rbac.list_user_roles(db, scope, user_id)
+    ]
+
+
+@identity_router.post(
+    "/users/{user_id}/role-assignments",
+    response_model=RoleAssignmentRead,
+    status_code=201,
+)
+def assign_role(
+    user_id: UUID,
+    payload: RoleAssignmentRequest,
+    db: DbSession,
+    scope: Annotated[TenantScope, Depends(_guard("role.admin"))],
+) -> RoleAssignmentRead:
+    assignment, role = rbac.assign_role(
+        db, scope, user_id, payload.role_code, payload.company_id
+    )
+    return RoleAssignmentRead(
+        id=assignment.id,
+        role_code=role.code,
+        user_id=assignment.user_id,
+        workspace_id=assignment.workspace_id,
+        company_id=assignment.company_id,
     )

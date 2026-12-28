@@ -88,3 +88,22 @@ class AcceptInviteRequest(BaseModel):
 
 class UserStatusRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
+
+
+class RoleRead(BaseModel):
+    code: str
+    name: str
+    permissions: list[str]
+
+
+class RoleAssignmentRequest(BaseModel):
+    role_code: str = Field(min_length=1, max_length=64)
+    company_id: UUID | None = None
+
+
+class RoleAssignmentRead(BaseModel):
+    id: UUID
+    role_code: str
+    user_id: UUID
+    workspace_id: UUID
+    company_id: UUID | None
