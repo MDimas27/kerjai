@@ -6,6 +6,7 @@ from app.core.config import get_settings
 from app.core.errors import CorrelationIdMiddleware, register_error_handlers
 from app.core.security import CsrfMiddleware, RequestBodyLimitMiddleware
 from app.modules.audit.router import router as audit_router
+from app.modules.backup.router import router as backup_router
 from app.modules.documents.router import router as documents_router
 from app.modules.identity.router import auth_router, identity_router
 from app.modules.master_data.router import router as master_data_router
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.include_router(audit_router)
     app.include_router(documents_router)
     app.include_router(system_health_router)
+    app.include_router(backup_router)
 
     @app.get("/api/v1/meta")
     def meta() -> dict[str, str]:
