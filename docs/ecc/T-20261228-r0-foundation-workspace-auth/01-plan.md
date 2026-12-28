@@ -336,3 +336,23 @@ Reviewer menemukan 4 HIGH blocking + 1 MEDIUM blocking DoD (M-1). Semua ditangan
 10. List `GET /companies`, `/branches`, `/identity/users`, `/identity/roles` masih mengembalikan array polos (bukan envelope `{data,meta}` dokumen 05 §4); list master data & audit memakai envelope. Perlu persetujuan PO atau task konversi terpisah.
 11. Rate limiter login in-memory per proses (F9) — perlu storage bersama setelah Q5 diputuskan.
 12. Append-only audit di lapisan aplikasi/ORM; DB grant/trigger (F11) adalah item backlog terpisah.
+
+## 14. Review Round 3 — Fix Log (verdict BLOCK → perbaikan)
+
+| Finding | Status | Perbaikan | Bukti |
+|---|---|---|---|
+| **F-01 (HIGH)** PATCH currency code lewat validasi ISO | FIXED | Tambah `CurrencyUpdate` dengan validator `validate_currency` (uppercase + ISO-4217 alpha-3); `RESOURCES["currencies"].update_schema = CurrencyUpdate`; invalid (`US`, `RUPIAH`) → 422 `VALIDATION_FAILED` sebelum DB; valid (`usd` → `USD`); test PATCH valid/invalid; migration-smoke tetap mencakup schema PG | `master_data/schemas.py`; `master_data/service.py`; `test_master_data.py::test_patch_currency_code_validation` |
+| **F-02 (MEDIUM)** landing tidak permission-aware / seleksi workspace | FIXED | `LoginForm` redirect ke `/settings`; halaman `/settings` = `LandingView` permission-aware (menampilkan workspace/company + tautan hanya dari `visibleNav(me.permissions)`, state `noAccess` bila kosong); tidak ada redirect paksa ke `/settings/workspace` (403 untuk auditor); E2E diperbarui (admin landing → klik Workspace & Company; auditor landing tanpa error) | `features/workspace/LandingView.tsx`; `app/(workspace)/settings/page.tsx`; `LoginForm.tsx`; e2e |
+| **F-03 (LOW)** `Membership.status` tidak dicek saat auth | FIXED | `authenticate_token` memverifikasi membership aktif `(user_id, workspace_id, company_id)`; jika tidak ada → revoke sesi (`membership_inactive`) + 401; `effective_permissions` join `membership` aktif; test negatif membership INACTIVE → 401 | `identity/service.py`; `identity/rbac.py`; `test_rbac.py::test_inactive_membership_denies_session` |
+| **F-04 (LOW)** drift `ondelete` role_permission | FIXED | Model `RolePermission.role_id` disamakan ke `ondelete="RESTRICT"` (sesuai migrasi `0004`); catatan F10 kini akurat untuk seluruh FK | `identity/models.py`; `0004_rbac.py` |
+| **F-05 (MEDIUM)** cakupan test negatif | FIXED (parsial) | Tambah test negatif: import preview/commit permission-denied + cross-tenant, uom-conversion permission/envelope, workspace/branch permission; test komponen error/empty/landing permission-aware (18 test frontend); total backend 73. Integration test tenant/RBAC tetap SQLite lokal; PostgreSQL hanya migration smoke via `KERJAI_TEST_DATABASE_URL` di CI (dicatat deviasi) | `test_master_import.py`; `test_master_data.py`; `test_workspace.py`; `frontend/tests/components/Views.test.tsx` |
+| **F-06 (LOW)** `TODO-DECISION(OD-24)` tidak ditandai | FIXED | Komentar `TODO-DECISION(OD-24)` ditambahkan di `pyproject.toml` beserta deviasi runner lokal 3.12 vs CI/image 3.14.11 | `backend/pyproject.toml` |
+| **F-07 (LOW)** `/meta` membocorkan environment | FIXED | Respons anonim `/api/v1/meta` kini hanya `{app}` (field `environment` dihapus) | `backend/app/main.py`; `tests/unit/test_scaffold.py` |
+| **F-08 (LOW)** envelope `uom-conversions` tanpa meta | FIXED | `GET /master/uom-conversions` mengembalikan `{data, meta}` dengan pagination (`page`, `page_size`) seperti list master lain | `master_data/router.py`; `test_master_data.py::test_uom_conversion_permission_and_envelope` |
+
+### Verifikasi akhir Round 3 (lokal)
+
+- Backend: `pytest -o addopts="" -q` → **73 passed**; `ruff check .` → OK; `mypy app` → OK.
+- Frontend: `npm run lint` → OK; `npm run typecheck` → OK; `npx vitest run` → **18 passed**; `npm run build` → OK; `npx playwright test` → **3 passed**.
+- OpenAPI snapshot diperbarui (49 path; parameter pagination `uom-conversions`).
+- Backlog/deviasi tetap: integration suite PostgreSQL penuh (saat ini SQLite lokal + migration smoke PG di CI), list `companies/branches/users/roles` plain array, rate limiter in-memory, append-only audit DB grant/trigger, `Idempotency-Key` invite, `If-Match`.
