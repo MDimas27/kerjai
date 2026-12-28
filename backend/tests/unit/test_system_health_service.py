@@ -156,3 +156,44 @@ def test_evaluate_health_survives_broken_db_session(
     by_name = {c.name: c.status for c in report.components}
     assert by_name["database"] == HealthStatus.DOWN
     assert broken.rollbacks >= 2
+
+def test_backup_component_reflects_factual_backup_runs(
+    db_session: Session, override_settings, tmp_path: Path
+) -> None:
+    from datetime import timedelta
+
+    from app.core.models_base import utcnow
+    from app.modules.backup.models import BackupRun
+
+    override_settings(KERJAI_DOCUMENT_STORAGE_ROOT=str(tmp_path))
+    report = service.evaluate_health(db_session)
+    by_name = {c.name: c.status for c in report.components}
+    assert by_name["backup"] == HealthStatus.NOT_CONFIGURED
+
+    db_session.add(
+        BackupRun(
+            kind="BACKUP",
+            status="FAILED",
+            started_at=utcnow(),
+            encryption_status="NONE",
+            verification_status="FAILED",
+        )
+    )
+    db_session.commit()
+    report_failed = service.evaluate_health(db_session)
+    by_name = {c.name: c.status for c in report_failed.components}
+    assert by_name["backup"] == HealthStatus.DEGRADED
+
+    db_session.add(
+        BackupRun(
+            kind="BACKUP",
+            status="VERIFIED",
+            started_at=utcnow() + timedelta(seconds=5),
+            encryption_status="ENCRYPTED",
+            verification_status="PASSED",
+        )
+    )
+    db_session.commit()
+    report_ok = service.evaluate_health(db_session)
+    by_name = {c.name: c.status for c in report_ok.components}
+    assert by_name["backup"] == HealthStatus.OK

@@ -62,3 +62,13 @@ Semua entitas di bawah memiliki `id`, `workspace_id`, `company_id`, `branch_id?`
 - Tidak ada tabel baru: status kesehatan dihitung runtime dari database, storage dokumen, dan versi aplikasi/Python/Alembic; komponen belum tersedia di stack R0 (queue, ai_runtime, cloud_connection, backup, license) dilaporkan `NOT_CONFIGURED` (`TODO-DECISION(OD-07/08/09/18/23)`; INV-33).
 - Jejak audit & alert memakai tabel yang sudah ada: `audit_event` (aksi `export` untuk diagnostics, entity `system_health`) dan `security_event` (`HEALTH_CRITICAL` saat komponen DOWN; pengiriman notifikasi menunggu FR-082/R1).
 - Diagnostic export ter-redaksi (denylist + mask kredensial URL database; INV-28; FR-101 AC-3).
+
+## 7. Backup & Restore (FR-102; R0)
+
+| Tabel | Kolom | Aturan |
+|---|---|---|
+| `backup_run` | `id`, `kind` (`BACKUP`/`RESTORE_DRILL`), `status` (`RUNNING`/`VERIFIED`/`FAILED`), `started_at`, `finished_at`, `duration_ms`, `size_bytes`, `checksum_sha256`, `encryption_status` (`NONE`/`ENCRYPTED`), `encryption_algorithm?`, `storage_location?`, `verification_status` (`PENDING`/`PASSED`/`FAILED`), `verification_detail?`, `error_summary?`, `result_summary?` JSON, `idempotency_key?` (unik), `workspace_id?`/`company_id?` (deployment-level — OQ5), `actor_user_id?`, `request_id?`, `source`, `created_at`, `updated_at` | FR-102 AC-2/4/6; US-072; INV-01/06/27; `TODO-DECISION(OD-08)` tanpa angka RPO/RTO; `TODO-DECISION(OQ1)` enkripsi/key recovery — tanpa enkripsi backup tidak pernah `VERIFIED` |
+
+- Akses: `/api/v1/backup/status`, `/api/v1/backup/runs` (GET/POST), `/api/v1/backup/restore-drill` (POST, `Idempotency-Key` wajib; permission `backup.view`/`backup.run`).
+- Audit entity `backup_run` action `backup`/`restore_drill` (FR-100 AC-1; INV-27). Tidak ada endpoint DELETE/restore in-place (runbook operator — OQ8).
+- Integrasi System Health (FR-101 AC-1): komponen `backup` = `OK` (backup terakhir `VERIFIED`+`ENCRYPTED`), `DEGRADED` (gagal/belum terverifikasi), `NOT_CONFIGURED` (belum ada run) — tanpa ambang RPO (OD-08).

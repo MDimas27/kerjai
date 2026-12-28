@@ -126,16 +126,33 @@ def _not_configured_components() -> list[ComponentHealth]:
             detail="Menunggu keputusan scope offline/cloud (TODO-DECISION(OD-18)).",
         ),
         ComponentHealth(
-            name="backup",
-            status=HealthStatus.NOT_CONFIGURED,
-            detail="Menunggu task Backup & Restore serta RPO/RTO (TODO-DECISION(OD-08)).",
-        ),
-        ComponentHealth(
             name="license",
             status=HealthStatus.NOT_CONFIGURED,
             detail="Menunggu FR-103 entitas lisensi (TODO-DECISION(OD-09)).",
         ),
     ]
+
+
+def _evaluate_backup(db: Session) -> ComponentHealth:
+    """FR-101 AC-1 backup component: factual last BackupRun status.
+
+    No RPO age threshold is applied (OD-08 open).
+    """
+
+    try:
+        from app.modules.backup.service import get_backup_health
+
+        status_value, detail = get_backup_health(db)
+        return ComponentHealth(
+            name="backup", status=HealthStatus(status_value), detail=detail
+        )
+    except Exception:
+        _safe_rollback(db)
+        return ComponentHealth(
+            name="backup",
+            status=HealthStatus.NOT_CONFIGURED,
+            detail="Status backup tidak dapat dibaca (TODO-DECISION(OD-08)).",
+        )
 
 
 def evaluate_health(db: Session) -> HealthReport:
@@ -148,10 +165,15 @@ def evaluate_health(db: Session) -> HealthReport:
         database_component = ComponentHealth(
             name="database", status=HealthStatus.DOWN, detail="Evaluasi database gagal."
         )
+    not_configured = _not_configured_components()
     components = [
         database_component,
         _evaluate_storage(settings.document_storage_root),
-        *_not_configured_components(),
+        not_configured[0],  # queue
+        not_configured[1],  # ai_runtime
+        not_configured[2],  # cloud_connection
+        _evaluate_backup(db),
+        not_configured[3],  # license
         ComponentHealth(
             name="version",
             status=HealthStatus.OK,
