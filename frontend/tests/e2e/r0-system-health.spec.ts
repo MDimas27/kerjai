@@ -34,8 +34,20 @@ test("system health page shows factual components and redacted diagnostics", asy
   await page.getByRole("link", { name: "System Health" }).first().click();
   await expect(page).toHaveURL(/\/settings\/system-health$/);
   await expect(page.getByRole("heading", { name: "Kesehatan Sistem" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "database", exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "backup", exact: true })).toBeVisible();
+  for (const component of [
+    "database",
+    "storage",
+    "queue",
+    "ai_runtime",
+    "cloud_connection",
+    "backup",
+    "license",
+    "version",
+  ]) {
+    await expect(
+      page.getByRole("cell", { name: component, exact: true }),
+    ).toBeVisible();
+  }
   await expect(page.getByText("NOT_CONFIGURED").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Unduh Diagnostik" })).toBeVisible();
 
@@ -43,9 +55,13 @@ test("system health page shows factual components and redacted diagnostics", asy
   expect(diagResp.status()).toBe(200);
   const diagText = await diagResp.text();
   expect(diagText).not.toContain(ADMIN.password);
+  expect(diagText).not.toContain("e2e-boot-token");
   const diag = JSON.parse(diagText);
   expect(diag.components).toHaveLength(8);
   expect(diag.config).toBeTruthy();
+  expect(diag.config.database_url).toBeTruthy();
+  expect("bootstrap_token" in diag.config).toBe(false);
+  expect("bootstrap_admin_password" in diag.config).toBe(false);
 });
 
 test("role without system.view sees permission state and API 403", async ({

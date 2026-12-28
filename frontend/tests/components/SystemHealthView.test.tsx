@@ -102,6 +102,26 @@ describe("SystemHealthView (SCR-HEALTH-01)", () => {
     ).toBe(false);
   });
 
+  it("shows loading state while fetching (F#2)", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    renderView();
+    expect(screen.getByText("Memuat...")).toBeInTheDocument();
+  });
+
+  it("shows empty state when components list is empty (F#2)", async () => {
+    stubFetch(["system.view"], (url) =>
+      url.includes("/system/health")
+        ? jsonResponse({
+            ...report,
+            overall_status: "NOT_CONFIGURED",
+            components: [],
+          })
+        : null,
+    );
+    renderView();
+    expect(await screen.findByText("Belum ada data.")).toBeInTheDocument();
+  });
+
   it("shows error state when health request fails", async () => {
     stubFetch(["system.view"], (url) =>
       url.includes("/system/health")

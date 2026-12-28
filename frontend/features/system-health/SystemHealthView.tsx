@@ -81,6 +81,9 @@ export function SystemHealthView() {
       </Card>
 
       <Card title={t("systemHealth.components")}>
+        {report.components.length === 0 ? (
+          <StateMessage text={t("common.empty")} />
+        ) : (
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b text-slate-600">
@@ -107,6 +110,7 @@ export function SystemHealthView() {
             ))}
           </tbody>
         </table>
+        )}
       </Card>
     </div>
   );
