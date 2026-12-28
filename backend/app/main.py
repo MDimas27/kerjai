@@ -6,6 +6,7 @@ from app.core.config import get_settings
 from app.core.errors import CorrelationIdMiddleware, register_error_handlers
 from app.core.security import CsrfMiddleware
 from app.modules.identity.router import auth_router, identity_router
+from app.modules.master_data.router import router as master_data_router
 from app.modules.workspace.router import router as workspace_router
 
 
@@ -24,6 +25,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(identity_router)
+    app.include_router(master_data_router)
     app.include_router(workspace_router)
 
     @app.get("/api/v1/meta")
