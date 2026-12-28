@@ -1,3 +1,12 @@
-# api
+# api — OpenAPI Snapshots & Conventions
 
-Folder ini diisi seiring berjalannya proyek (lihat docs/00-document-map.md).
+- Konvensi API: `docs/05-api-conventions.md` (base path `/api/v1`, error envelope, header wajib, idempotency).
+- Snapshot OpenAPI R0: **`docs/api/openapi-r0.json`** (50 path; FastAPI `app.openapi()` — sumber kebenaran kontrak runtime).
+- Regenerasi snapshot:
+
+```powershell
+cd backend
+.\.venv\Scripts\python -c "import json; from app.main import create_app; open('../docs/api/openapi-r0.json','w',encoding='utf-8').write(json.dumps(create_app().openapi(), indent=2, ensure_ascii=False))"
+```
+
+Cakupan R0: auth/session (`/auth/*`), workspace/company/branch, identity users/roles/permissions, master data + CSV import, audit query/export/security events. Modul transaksi R1 akan menambah snapshot per release.

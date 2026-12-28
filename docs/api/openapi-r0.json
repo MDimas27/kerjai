@@ -2928,6 +2928,47 @@
         }
       }
     },
+    "/api/v1/workspace/activate": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Activate Workspace",
+        "operationId": "activate_workspace_api_v1_workspace_activate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/companies": {
       "get": {
         "tags": [
@@ -3093,6 +3134,59 @@
         ],
         "summary": "Deactivate Company",
         "operationId": "deactivate_company_api_v1_companies__company_id__deactivate_post",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{company_id}/activate": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Activate Company",
+        "operationId": "activate_company_api_v1_companies__company_id__activate_post",
         "parameters": [
           {
             "name": "company_id",
@@ -4224,6 +4318,16 @@
           "csrf_token": {
             "type": "string",
             "title": "Csrf Token"
+          },
+          "mfa_required": {
+            "type": "boolean",
+            "title": "Mfa Required",
+            "default": false
+          },
+          "mfa_enforced": {
+            "type": "boolean",
+            "title": "Mfa Enforced",
+            "default": false
           }
         },
         "type": "object",
@@ -4365,6 +4469,18 @@
               }
             ],
             "title": "Company Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "type": "object",
@@ -4389,6 +4505,11 @@
             },
             "type": "array",
             "title": "Permissions"
+          },
+          "require_mfa": {
+            "type": "boolean",
+            "title": "Require Mfa",
+            "default": false
           }
         },
         "type": "object",
@@ -4411,6 +4532,13 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Display Name"
+          },
+          "role_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Role Codes"
           }
         },
         "type": "object",
@@ -4423,7 +4551,14 @@
       "UserInviteResponse": {
         "properties": {
           "user": {
-            "$ref": "#/components/schemas/UserRead"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "invite_token": {
             "type": "string",
@@ -4437,6 +4572,13 @@
             "type": "string",
             "format": "date-time",
             "title": "Expires At"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",

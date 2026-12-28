@@ -1,3 +1,47 @@
-# data-dictionary
+# data-dictionary — Entitas R0 Foundation (T-20261228-r0-foundation-workspace-auth)
 
-Folder ini diisi seiring berjalannya proyek (lihat docs/00-document-map.md).
+> Kanonik logis: PRD §8. Skema fisik R0 ditetapkan lewat Alembic migration `backend/migrations/versions/0001..0007` (ARD §6.2–§6.3). Semua tabel tenant-owned membawa `workspace_id`, `company_id`, dan `branch_id` opsional (struktur siap ekspansi; OD-04 OPEN → single company).
+
+## 1. Tenant & identity (FR-001, FR-002, FR-003)
+
+| Tabel | Kolom kunci | Unique / aturan | Sumber |
+|---|---|---|---|
+| `workspace` | `id` UUID PK, `name`, `status` (ACTIVE/INACTIVE), timestamps | FR-001 AC-1; deactivate-only (OD-20) | `0002_workspace_company_branch.py` |
+| `company` | `id`, `workspace_id` FK, `legal_name`, `display_name`, `base_currency` (3), `timezone`, `address?`, `status` | FR-001 AC-2; currency ISO-4217 divalidasi | `0002` |
+| `branch` | `id`, `workspace_id`, `company_id`, `name`, `status` | FR-001; `company_id` harus = scope session | `0002` |
+| `app_user` | `id`, `email` (unique global), `display_name`, `password_hash?` (Argon2id), `status` (INVITED/ACTIVE/INACTIVE/LOCKED) | FR-002 AC-1; FR-003 AC-1 | `0003_identity_auth.py` |
+| `membership` | `id`, `user_id`, `workspace_id`, `company_id?`, `status` | unique `(user_id, workspace_id, company_id)`; FR-001 AC-4 | `0003` |
+| `user_session` | `id`, `user_id`, `workspace_id`, `company_id?`, `branch_id?`, `token_hash` (unique), `csrf_token`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at?`, `revoked_reason?` | FR-003 AC-2; scope tersimpan server-side (INV-25) | `0003` |
+| `invite_token` | `id`, `user_id`, `token_hash` (unique), `created_at`, `expires_at`, `used_at?` | FR-002 AC-1; Q6 (link tanpa email) | `0003` |
+| `role` | `id`, `code` (unique), `name`, `is_system`, `require_mfa` (default false) | FR-002 AC-2; `require_mfa` = seam OD-22 (tanpa mekanisme faktor) | `0004_rbac.py`, `0007_mfa_seam.py` |
+| `role_permission` | `id`, `role_id`, `permission_code` | unique `(role_id, permission_code)`; FR-002 AC-3 (`<resource>.<action>`) | `0004` |
+| `role_assignment` | `id`, `user_id`, `role_id`, `workspace_id`, `company_id?`, `created_at` | unique `(user_id, role_id, workspace_id, company_id)`; audit `assign_role` (FR-002 AC-4) | `0004` |
+
+## 2. Master data (FR-004)
+
+Semua entitas di bawah memiliki `id`, `workspace_id`, `company_id`, `branch_id?`, `created_at`, `updated_at` (UTC) dan kode unik komposit `(workspace_id, company_id, code)` (INV-07; Q7 default).
+
+| Tabel | Kolom tambahan | Catatan |
+|---|---|---|
+| `uom` | `code`, `name`, `status` | Unit of measure |
+| `uom_conversion` | `from_uom_id`, `to_uom_id`, `factor NUMERIC(18,6)`, `status` | unique `(workspace_id, company_id, from_uom_id, to_uom_id)`; factor > 0; from ≠ to; unit harus aktif (FR-004 AC-6) |
+| `currency` | `code` (3), `name`, `status` | ISO-4217 |
+| `warehouse` | `code`, `name`, `address?`, `status` | — |
+| `item` | `code`, `name`, `description?`, `base_uom_id` FK, `status` | **Tanpa** field costing/valuation (TODO-DECISION(OD-02)) |
+| `customer` | `code`, `name`, `email?`, `phone?`, `address?`, `status` | — |
+| `supplier` | `code`, `name`, `email?`, `phone?`, `address?`, `status` | — |
+| `tax_code` | `code`, `name`, `status` | **Tanpa** tarif/aturan pajak (TODO-DECISION(OD-03); INV-30) |
+| `master_import_batch` | `resource`, `status` (PREVIEWED/COMMITTED), `filename?`, `rows` JSON, `errors` JSON, `duplicate_candidates` JSON, `idempotency_key?`, `payload_hash?`, `result?` JSON, `committed_at?` | unique `(workspace_id, company_id, idempotency_key)`; FR-004 AC-4/5; INV-06 (`0006_master_import.py`) |
+
+## 3. Audit (FR-100)
+
+| Tabel | Kolom | Aturan |
+|---|---|---|
+| `audit_event` | `id`, `workspace_id?`, `company_id?`, `actor_user_id?`, `actor`, `action`, `entity`, `entity_id?`, `occurred_at`, `before?` JSON, `after?` JSON, `reason?`, `request_id?`, `source`, `created_at` | Append-oriented; tanpa service update/delete; masking sensitive field saat write & read (INV-27); guard ORM `before_update`/`before_delete` |
+| `security_event` | `id`, `event_type`, `user_id?`, `actor_email?`, `workspace_id?`, `company_id?`, `details?` JSON, `request_id?`, `occurred_at`, `created_at` | Event login/security (`LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `SESSION_ROTATED`, `MFA_BYPASS`, `INVITE_ACCEPTED`, `USER_LOCKED`, `BOOTSTRAP_ADMIN_CREATED`) |
+
+## 4. Catatan deviasi / risiko
+
+- OD-04 (multi-company) & OD-22 (MFA) masih OPEN → struktur/seam saja, bukan perilaku aktif.
+- Skema fisik diverifikasi pada SQLite lokal dan (rencana CI) PostgreSQL 18.7; RLS PostgreSQL belum diaktifkan.
+- Skema final akan diperbarui di sini saat modul R1 menambah tabel transaksi.
