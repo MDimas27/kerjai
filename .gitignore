@@ -15,7 +15,7 @@ coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo
-backend/e2e.db
+backend/e2e*.db
 
 # Environment
 .env

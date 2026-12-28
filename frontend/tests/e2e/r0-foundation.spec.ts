@@ -1,13 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 const API = "http://127.0.0.1:8000/api/v1";
 const ADMIN = { email: "admin@example.com", password: "E2eBootstrapPass!" };
 
 async function bootstrap(request: APIRequestContext) {
-  const dbFile = path.resolve(__dirname, "../../../backend/e2e.db");
-  if (fs.existsSync(dbFile)) fs.rmSync(dbFile);
   const resp = await request.post(`${API}/auth/setup/bootstrap`, {
     headers: { "X-Bootstrap-Token": "e2e-boot-token" },
     data: {
@@ -68,13 +64,13 @@ test("happy path: login, workspace, invite, assign role, master data, audit", as
   // master data: create UOM then item
   await page.getByRole("link", { name: "Master Data" }).click();
   await page.getByRole("button", { name: "Unit (UOM)" }).click();
-  await page.getByLabel("Kode").fill("PCS");
-  await page.getByLabel("Nama").fill("Pieces");
+  await page.getByLabel("Kode", { exact: true }).fill("PCS");
+  await page.getByLabel("Nama", { exact: true }).fill("Pieces");
   await page.getByRole("button", { name: "Tambah" }).click();
   await expect(page.getByRole("cell", { name: "PCS" })).toBeVisible();
-  await page.getByRole("button", { name: "Item" }).click();
-  await page.getByLabel("Kode").fill("ITM-001");
-  await page.getByLabel("Nama").fill("Item E2E");
+  await page.getByRole("button", { name: "Item", exact: true }).click();
+  await page.getByLabel("Kode", { exact: true }).fill("ITM-001");
+  await page.getByLabel("Nama", { exact: true }).fill("Item E2E");
   await page.getByLabel("Unit dasar (kode UOM)").selectOption({ label: "PCS - Pieces" });
   await page.getByRole("button", { name: "Tambah" }).click();
   await expect(page.getByRole("cell", { name: "ITM-001" })).toBeVisible();
@@ -92,7 +88,7 @@ test("exception: invalid login shows Indonesian error and auditor sees limited n
   await page.getByLabel("Email").fill(ADMIN.email);
   await page.getByLabel("Password").fill("WrongPassword123!");
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("alert")).toContainText("Email atau password salah.");
+  await expect(page.locator('p[role="alert"]')).toContainText("Email atau password salah.");
 
   await page.getByLabel("Password").fill("StaffPassw0rd!!");
   await page.getByLabel("Email").fill("staff@example.com");
@@ -102,5 +98,5 @@ test("exception: invalid login shows Indonesian error and auditor sees limited n
   await expect(page.getByRole("link", { name: "Audit & Keamanan" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Pengguna" })).not.toBeVisible();
   await page.goto("/settings/users");
-  await expect(page.getByRole("alert")).toContainText("Terjadi kesalahan");
+  await expect(page.locator('p[role="alert"]')).toContainText("Terjadi kesalahan");
 });

@@ -7,6 +7,8 @@ const python =
   process.platform === "win32"
     ? path.join(backendDir, ".venv", "Scripts", "python.exe")
     : path.join(backendDir, ".venv", "bin", "python");
+// Fresh SQLite DB per run; migrations run before the API server starts.
+const dbFile = `e2e-${Date.now()}.db`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -18,13 +20,13 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `"${python}" -m uvicorn app.main:app --host 127.0.0.1 --port 8000`,
+      command: `"${python}" -m alembic upgrade head && "${python}" -m uvicorn app.main:app --host 127.0.0.1 --port 8000`,
       cwd: backendDir,
       port: 8000,
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        KERJAI_DATABASE_URL: "sqlite:///./e2e.db",
+        KERJAI_DATABASE_URL: `sqlite:///./${dbFile}`,
         KERJAI_BOOTSTRAP_TOKEN: "e2e-boot-token",
         KERJAI_BOOTSTRAP_ADMIN_PASSWORD: "E2eBootstrapPass!",
         KERJAI_PASSWORD_MIN_LENGTH: "12",
