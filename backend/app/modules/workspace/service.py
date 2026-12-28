@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.models_base import utcnow
 from app.core.tenant_context import TenantScope
-from app.modules.audit.schemas import AuditEventDraft
+from app.modules.audit.schemas import AuditEventDraft, SecurityEventDraft
 from app.modules.audit.service import AuditService
 from app.modules.identity.models import UserSession
 from app.modules.workspace.models import (
@@ -149,31 +149,75 @@ def deactivate_workspace(db: Session, scope: TenantScope, reason: str) -> Worksp
     return ws
 
 
-def activate_workspace(db: Session, scope: TenantScope, reason: str = "activate") -> Workspace:
-    ws = get_current_workspace(db, scope)
-    if ws.status == STATUS_ACTIVE:
-        return ws
+def operator_reactivate(
+    db: Session,
+    workspace_id: UUID,
+    company_id: UUID | None,
+    reason: str,
+) -> tuple[Workspace, Company | None]:
+    """Operator-only reactivation using bootstrap token (F2).
+
+    Deactivation revokes sessions and blocks login, so reactivation cannot use
+    a user session. This path requires the operator bootstrap token and is
+    fully audited (source=bootstrap).
+    """
+
+    ws = db.get(Workspace, workspace_id)
+    if ws is None:
+        raise AppError("NOT_FOUND", "Workspace tidak ditemukan.", 404)
+    company: Company | None = None
+    if company_id is not None:
+        company = db.get(Company, company_id)
+        if company is None or company.workspace_id != workspace_id:
+            raise AppError("NOT_FOUND", "Company tidak ditemukan.", 404)
+    before = {
+        "workspace_status": ws.status,
+        "company_status": company.status if company else None,
+    }
     ws.status = STATUS_ACTIVE
-    _audit(
-        db,
-        scope,
-        action="activate",
-        entity="workspace",
-        entity_id=str(ws.id),
-        before={"status": STATUS_INACTIVE},
-        after={"status": STATUS_ACTIVE},
-        reason=reason,
+    if company is not None:
+        company.status = STATUS_ACTIVE
+    audit = AuditService(db)
+    audit.write(
+        AuditEventDraft(
+            actor="operator",
+            workspace_id=workspace_id,
+            company_id=company_id,
+            action="reactivate",
+            entity="workspace" if company_id is None else "company",
+            entity_id=str(company_id or workspace_id),
+            before=before,
+            after={
+                "workspace_status": ws.status,
+                "company_status": company.status if company else None,
+            },
+            reason=reason,
+            source="bootstrap",
+        )
+    )
+    audit.write_security(
+        SecurityEventDraft(
+            event_type="TENANT_REACTIVATED",
+            workspace_id=workspace_id,
+            company_id=company_id,
+            details={"reason": reason, "source": "bootstrap"},
+        )
     )
     db.commit()
     db.refresh(ws)
-    return ws
+    if company is not None:
+        db.refresh(company)
+    return ws, company
 
 
 def list_companies(db: Session, scope: TenantScope) -> list[Company]:
-    return CompanyRepository(db).list_for_workspace(scope.workspace_id)
+    return CompanyRepository(db).list_for_workspace(scope.workspace_id, scope.company_id)
 
 
 def get_company(db: Session, scope: TenantScope, company_id: UUID) -> Company:
+    if scope.company_id is not None and company_id != scope.company_id:
+        # Cross-company access in the same workspace is denied (INV-25; TS-01).
+        raise AppError("NOT_FOUND", "Company tidak ditemukan.", 404)
     company = CompanyRepository(db).get(scope.workspace_id, company_id)
     if company is None:
         # Cross-tenant access is denied by scope filter (INV-25; TS-01).
@@ -261,37 +305,15 @@ def deactivate_company(
     return company
 
 
-def activate_company(
-    db: Session, scope: TenantScope, company_id: UUID, reason: str = "activate"
-) -> Company:
-    company = get_company(db, scope, company_id)
-    if company.status == STATUS_ACTIVE:
-        return company
-    company.status = STATUS_ACTIVE
-    _audit(
-        db,
-        scope,
-        action="activate",
-        entity="company",
-        entity_id=str(company.id),
-        before={"status": STATUS_INACTIVE},
-        after={"status": STATUS_ACTIVE},
-        reason=reason,
-    )
-    db.commit()
-    db.refresh(company)
-    return company
-
-
 def list_branches(db: Session, scope: TenantScope) -> list[Branch]:
     return BranchRepository(db).list_for_workspace(scope.workspace_id, scope.company_id)
 
 
 def create_branch(db: Session, scope: TenantScope, data: BranchCreate) -> Branch:
     # Company must belong to the session workspace AND active company scope (INV-25).
-    company = get_company(db, scope, data.company_id)
-    if scope.company_id is not None and company.id != scope.company_id:
+    if scope.company_id is not None and data.company_id != scope.company_id:
         raise AppError("TENANT_SCOPE_VIOLATION", "Scope tidak sesuai dengan sesi.", 403)
+    company = get_company(db, scope, data.company_id)
     if company.status != STATUS_ACTIVE:
         raise AppError("VALIDATION_FAILED", "Company tidak aktif.", 422)
     branch = Branch(
@@ -318,7 +340,7 @@ def create_branch(db: Session, scope: TenantScope, data: BranchCreate) -> Branch
 def update_branch(
     db: Session, scope: TenantScope, branch_id: UUID, data: BranchUpdate
 ) -> Branch:
-    branch = BranchRepository(db).get(scope.workspace_id, branch_id)
+    branch = BranchRepository(db).get(scope.workspace_id, branch_id, scope.company_id)
     if branch is None:
         raise AppError("NOT_FOUND", "Branch tidak ditemukan.", 404)
     before = {"name": branch.name}

@@ -24,6 +24,17 @@ class BootstrapResponse(BaseModel):
     email: EmailStr
 
 
+class ReactivateRequest(BaseModel):
+    workspace_id: UUID
+    company_id: UUID | None = None
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ReactivateResponse(BaseModel):
+    workspace_status: str
+    company_status: str | None
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)

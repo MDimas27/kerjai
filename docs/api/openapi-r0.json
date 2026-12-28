@@ -64,6 +64,66 @@
         }
       }
     },
+    "/api/v1/auth/setup/reactivate": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Reactivate Tenant",
+        "description": "Operator-only reactivation (F2) - deactivation blocks all user sessions.",
+        "operationId": "reactivate_tenant_api_v1_auth_setup_reactivate_post",
+        "parameters": [
+          {
+            "name": "X-Bootstrap-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Bootstrap-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactivateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -2928,47 +2988,6 @@
         }
       }
     },
-    "/api/v1/workspace/activate": {
-      "post": {
-        "tags": [
-          "workspace"
-        ],
-        "summary": "Activate Workspace",
-        "operationId": "activate_workspace_api_v1_workspace_activate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReasonRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/companies": {
       "get": {
         "tags": [
@@ -3134,59 +3153,6 @@
         ],
         "summary": "Deactivate Company",
         "operationId": "deactivate_company_api_v1_companies__company_id__deactivate_post",
-        "parameters": [
-          {
-            "name": "company_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Company Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReasonRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CompanyRead"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/companies/{company_id}/activate": {
-      "post": {
-        "tags": [
-          "workspace"
-        ],
-        "summary": "Activate Company",
-        "operationId": "activate_company_api_v1_companies__company_id__activate_post",
         "parameters": [
           {
             "name": "company_id",
@@ -4390,6 +4356,64 @@
           "status"
         ],
         "title": "MembershipRead"
+      },
+      "ReactivateRequest": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "reason"
+        ],
+        "title": "ReactivateRequest"
+      },
+      "ReactivateResponse": {
+        "properties": {
+          "workspace_status": {
+            "type": "string",
+            "title": "Workspace Status"
+          },
+          "company_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_status",
+          "company_status"
+        ],
+        "title": "ReactivateResponse"
       },
       "ReasonRequest": {
         "properties": {

@@ -85,13 +85,14 @@ def _user_in_scope(db: Session, scope: TenantScope, user_id: UUID) -> User:
     user = db.get(User, user_id)
     if user is None:
         raise AppError("NOT_FOUND", "User tidak ditemukan.", 404)
-    membership = db.execute(
-        select(Membership).where(
-            Membership.user_id == user.id,
-            Membership.workspace_id == scope.workspace_id,
-            Membership.status == MEMBERSHIP_ACTIVE,
-        )
-    ).scalars().first()
+    conditions = [
+        Membership.user_id == user.id,
+        Membership.workspace_id == scope.workspace_id,
+        Membership.status == MEMBERSHIP_ACTIVE,
+    ]
+    if scope.company_id is not None:
+        conditions.append(Membership.company_id == scope.company_id)
+    membership = db.execute(select(Membership).where(*conditions)).scalars().first()
     if membership is None:
         raise AppError("NOT_FOUND", "User tidak ditemukan.", 404)
     return user
@@ -133,6 +134,36 @@ def list_user_roles(
     return [(a, r) for a, r in rows]
 
 
+def validate_roles_for_scope(
+    db: Session, scope: TenantScope, role_codes: list[str]
+) -> list[Role]:
+    """Validate existence and delegated-admin subset for ALL roles before any write.
+
+    F3: callers (e.g. invite with role_codes) validate first so failures cannot
+    leave partially created users/assignments.
+    """
+
+    roles: list[Role] = []
+    seen: set[str] = set()
+    for role_code in role_codes:
+        if role_code in seen:
+            continue
+        seen.add(role_code)
+        role = db.execute(select(Role).where(Role.code == role_code)).scalar_one_or_none()
+        if role is None:
+            raise AppError("NOT_FOUND", "Role tidak ditemukan.", 404)
+        role_perms = _role_permissions(db, role.id)
+        # FR-002 AC-6: delegated administration guard active by default.
+        if not role_perms.issubset(set(scope.permissions)):
+            raise AppError(
+                "PERMISSION_DENIED",
+                "Anda tidak dapat memberikan privilege di luar kewenangan sendiri.",
+                403,
+            )
+        roles.append(role)
+    return roles
+
+
 def assign_role(
     db: Session,
     scope: TenantScope,
@@ -140,6 +171,8 @@ def assign_role(
     role_code: str,
     company_id: UUID | None = None,
     reason: str | None = None,
+    *,
+    commit: bool = True,
 ) -> tuple[RoleAssignment, Role]:
     user = _user_in_scope(db, scope, user_id)
     role = db.execute(select(Role).where(Role.code == role_code)).scalar_one_or_none()
@@ -193,7 +226,10 @@ def assign_role(
         )
     )
     # FR-002 AC-4: role assignment is audited.
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return assignment, role
 
 
@@ -236,4 +272,5 @@ __all__ = [
     "permissions_for_role",
     "requires_mfa",
     "role_exists",
+    "validate_roles_for_scope",
 ]

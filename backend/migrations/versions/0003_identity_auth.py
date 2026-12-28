@@ -1,4 +1,4 @@
-"""app_user, membership, user_session, invite_token tables (FR-002, FR-003)
+﻿"""app_user, membership, user_session, invite_token tables (FR-002, FR-003)
 
 Revision ID: 0003_identity_auth
 Revises: 0002_workspace_company_branch
@@ -30,9 +30,9 @@ def upgrade() -> None:
     op.create_table(
         "membership",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
-        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("app_user.id"), nullable=False),
-        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id"), nullable=False),
-        sa.Column("company_id", sa.Uuid(), sa.ForeignKey("company.id"), nullable=True),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("app_user.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("company_id", sa.Uuid(), sa.ForeignKey("company.id", ondelete="RESTRICT"), nullable=True),
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
@@ -47,10 +47,10 @@ def upgrade() -> None:
     op.create_table(
         "user_session",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
-        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("app_user.id"), nullable=False),
-        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id"), nullable=False),
-        sa.Column("company_id", sa.Uuid(), sa.ForeignKey("company.id"), nullable=True),
-        sa.Column("branch_id", sa.Uuid(), sa.ForeignKey("branch.id"), nullable=True),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("app_user.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("company_id", sa.Uuid(), sa.ForeignKey("company.id", ondelete="RESTRICT"), nullable=True),
+        sa.Column("branch_id", sa.Uuid(), sa.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True),
         sa.Column("token_hash", sa.String(length=64), nullable=False),
         sa.Column("csrf_token", sa.String(length=128), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -67,7 +67,7 @@ def upgrade() -> None:
     op.create_table(
         "invite_token",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
-        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("app_user.id"), nullable=False),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("app_user.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("token_hash", sa.String(length=64), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),

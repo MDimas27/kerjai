@@ -112,6 +112,7 @@ def _security(
     user_id: UUID | None = None,
     email: str | None = None,
     workspace_id: UUID | None = None,
+    company_id: UUID | None = None,
     details: dict[str, object] | None = None,
 ) -> None:
     AuditService(db).write_security(
@@ -120,6 +121,7 @@ def _security(
             user_id=user_id,
             actor_email=email,
             workspace_id=workspace_id,
+            company_id=company_id,
             details=details,
             request_id=get_correlation_id(),
         )
@@ -452,39 +454,53 @@ def invite_user(
         )
         db.commit()
         return None, generate_token(), expires_at
+    from app.modules.identity import rbac as rbac_mod
+
+    # F3: validate ALL roles (existence + delegated-admin guard) BEFORE any write.
+    valid_roles = rbac_mod.validate_roles_for_scope(db, scope, list(data.role_codes))
     now = _now()
-    user = User(email=email, display_name=data.display_name, status=USER_INVITED)
-    users.add(user)
-    MembershipRepository(db).add(
-        Membership(
-            user_id=user.id,
-            workspace_id=scope.workspace_id,
-            company_id=scope.company_id,
-            status=MEMBERSHIP_ACTIVE,
+    try:
+        user = User(email=email, display_name=data.display_name, status=USER_INVITED)
+        users.add(user)
+        MembershipRepository(db).add(
+            Membership(
+                user_id=user.id,
+                workspace_id=scope.workspace_id,
+                company_id=scope.company_id,
+                status=MEMBERSHIP_ACTIVE,
+            )
         )
-    )
-    raw_token = generate_token()
-    expires_at = now + timedelta(hours=settings.invite_ttl_hours)
-    InviteRepository(db).add(
-        InviteToken(
-            user_id=user.id,
-            token_hash=hash_token(raw_token),
-            created_at=now,
-            expires_at=expires_at,
+        raw_token = generate_token()
+        expires_at = now + timedelta(hours=settings.invite_ttl_hours)
+        InviteRepository(db).add(
+            InviteToken(
+                user_id=user.id,
+                token_hash=hash_token(raw_token),
+                created_at=now,
+                expires_at=expires_at,
+            )
         )
-    )
-    _audit(
-        db,
-        scope,
-        action="invite",
-        entity="user",
-        entity_id=str(user.id),
-        before=None,
-        after={"email": email, "display_name": data.display_name, "status": USER_INVITED},
-    )
-    db.commit()
-    db.refresh(user)
-    return user, raw_token, expires_at
+        _audit(
+            db,
+            scope,
+            action="invite",
+            entity="user",
+            entity_id=str(user.id),
+            before=None,
+            after={
+                "email": email,
+                "display_name": data.display_name,
+                "status": USER_INVITED,
+            },
+        )
+        for role in valid_roles:
+            rbac_mod.assign_role(db, scope, user.id, role.code, commit=False)
+        db.commit()
+        db.refresh(user)
+        return user, raw_token, expires_at
+    except Exception:
+        db.rollback()
+        raise
 
 
 def accept_invite(db: Session, data: AcceptInviteRequest) -> User:
@@ -499,10 +515,17 @@ def accept_invite(db: Session, data: AcceptInviteRequest) -> User:
     user.password_hash = hash_password(data.password)
     user.status = USER_ACTIVE
     invite.used_at = now
+    # F4: audit/security events must carry tenant scope (INV-01; FR-100 AC-2).
+    memberships = MembershipRepository(db).list_active_for_user(user.id)
+    membership = memberships[0] if memberships else None
+    event_workspace_id = membership.workspace_id if membership else None
+    event_company_id = membership.company_id if membership else None
     AuditService(db).write(
         AuditEventDraft(
             actor=user.email,
             actor_user_id=user.id,
+            workspace_id=event_workspace_id,
+            company_id=event_company_id,
             action="accept_invite",
             entity="user",
             entity_id=str(user.id),
@@ -512,7 +535,14 @@ def accept_invite(db: Session, data: AcceptInviteRequest) -> User:
             source="api",
         )
     )
-    _security(db, "INVITE_ACCEPTED", user_id=user.id, email=user.email)
+    _security(
+        db,
+        "INVITE_ACCEPTED",
+        user_id=user.id,
+        email=user.email,
+        workspace_id=event_workspace_id,
+        company_id=event_company_id,
+    )
     db.commit()
     db.refresh(user)
     return user
@@ -522,7 +552,9 @@ def _get_user_in_scope(db: Session, scope: TenantScope, user_id: UUID) -> User:
     user = UserRepository(db).get(user_id)
     if user is None:
         raise AppError("NOT_FOUND", "User tidak ditemukan.", 404)
-    membership = MembershipRepository(db).find_active(user.id, scope.workspace_id)
+    membership = MembershipRepository(db).find_active(
+        user.id, scope.workspace_id, scope.company_id
+    )
     if membership is None:
         raise AppError("NOT_FOUND", "User tidak ditemukan.", 404)
     return user

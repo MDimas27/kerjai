@@ -328,20 +328,23 @@ def test_inactive_company_denies_login_and_revokes_session(
     assert relogin.status_code == 403
     assert relogin.json()["error"]["code"] == "TENANT_INACTIVE"
 
-    from app.core.tenant_context import TenantScope
-    from app.modules.workspace import service as ws_service
-
+    # F2: operator reactivation via bootstrap token (no user session exists
+    # because deactivation revoked sessions and blocks login).
+    operator = client_factory()
     ws = db_session.execute(select(Workspace)).scalar_one()
-    user = db_session.execute(select(User)).scalar_one()
-    scope = TenantScope(
-        workspace_id=ws.id,
-        company_id=co.id,
-        branch_id=None,
-        user_id=user.id,
-        permissions=frozenset({"company.admin"}),
-        actor_email=user.email,
+    forbidden = operator.post(
+        "/api/v1/auth/setup/reactivate",
+        json={"workspace_id": str(ws.id), "company_id": str(co.id), "reason": "aktif lagi"},
+        headers={"X-Bootstrap-Token": "wrong"},
     )
-    ws_service.activate_company(db_session, scope, co.id, "aktif lagi")
+    assert forbidden.status_code == 403
+    reactivated = operator.post(
+        "/api/v1/auth/setup/reactivate",
+        json={"workspace_id": str(ws.id), "company_id": str(co.id), "reason": "aktif lagi"},
+        headers={"X-Bootstrap-Token": "boot-token"},
+    )
+    assert reactivated.status_code == 200, reactivated.text
+    assert reactivated.json() == {"workspace_status": "ACTIVE", "company_status": "ACTIVE"}
     relogin2 = client_factory().post(
         "/api/v1/auth/login",
         json={"email": "admin@example.com", "password": "BootstrapPassw0rd!"},
@@ -446,3 +449,44 @@ def test_long_correlation_id_header_does_not_500(auth_client: TestClient) -> Non
     resp = auth_client.get("/api/v1/meta", headers={"X-Correlation-ID": "a" * 200})
     assert resp.status_code == 200
     assert len(resp.headers["X-Correlation-ID"]) == 36
+
+def test_accept_invite_events_are_workspace_scoped(
+    override_settings, client_factory, db_session: Session
+) -> None:
+    from app.modules.audit.models import AuditEvent, SecurityEvent
+
+    override_settings(**BOOT)
+    owner = client_factory()
+    _bootstrap(owner)
+    csrf = owner.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "BootstrapPassw0rd!"},
+    ).json()["csrf_token"]
+    inv = owner.post(
+        "/api/v1/identity/users",
+        json={"email": "scoped@example.com", "display_name": "Scoped"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert inv.status_code == 201
+    accept = client_factory().post(
+        "/api/v1/auth/accept-invite",
+        json={"token": inv.json()["invite_token"], "password": "ScopedPassw0rd!"},
+    )
+    assert accept.status_code == 200
+    ws = db_session.execute(select(Workspace)).scalar_one()
+    audit_event = db_session.execute(
+        select(AuditEvent).where(AuditEvent.action == "accept_invite")
+    ).scalar_one()
+    assert audit_event.workspace_id == ws.id
+    security_event = db_session.execute(
+        select(SecurityEvent).where(SecurityEvent.event_type == "INVITE_ACCEPTED")
+    ).scalar_one()
+    assert security_event.workspace_id == ws.id
+    listed = owner.get("/api/v1/audit/events?action=accept_invite")
+    assert listed.status_code == 200
+    assert listed.json()["meta"]["total"] == 1
+    security_listed = owner.get(
+        "/api/v1/audit/security-events?event_type=INVITE_ACCEPTED"
+    )
+    assert security_listed.status_code == 200
+    assert security_listed.json()["meta"]["total"] == 1

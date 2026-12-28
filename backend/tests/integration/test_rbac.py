@@ -261,3 +261,84 @@ def test_assign_role_records_reason(override_settings, client_factory, db_sessio
         select(AuditEvent).where(AuditEvent.action == "assign_role")
     ).scalars().first()
     assert event is not None and event.reason == "penugasan sales"
+
+def test_invite_with_role_codes_is_atomic_on_delegated_guard_failure(
+    override_settings, client_factory, db_session: Session
+) -> None:
+    from app.modules.identity.models import InviteToken, Membership, User
+
+    override_settings(**BOOT)
+    owner = client_factory()
+    owner.post(
+        "/api/v1/auth/setup/bootstrap",
+        json=BOOTSTRAP_BODY,
+        headers={"X-Bootstrap-Token": "boot-token"},
+    )
+    owner_csrf = _login(owner, "owner@example.com", "BootstrapPassw0rd!")
+    admin_client = client_factory()
+    inv = owner.post(
+        "/api/v1/identity/users",
+        json={"email": "admin@example.com", "display_name": "Admin", "role_codes": ["admin"]},
+        headers={"X-CSRF-Token": owner_csrf},
+    )
+    assert inv.status_code == 201, inv.text
+    admin_client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": inv.json()["invite_token"], "password": "AdminPassw0rd!!"},
+    )
+    admin_csrf = _login(admin_client, "admin@example.com", "AdminPassw0rd!!")
+
+    def counts() -> tuple[int, int, int, int]:
+        return (
+            len(db_session.query(User).all()),
+            len(db_session.query(Membership).all()),
+            len(db_session.query(InviteToken).all()),
+            len(db_session.query(AuditEvent).all()),
+        )
+
+    before = counts()
+    denied = admin_client.post(
+        "/api/v1/identity/users",
+        json={
+            "email": "new@example.com",
+            "display_name": "New",
+            "role_codes": ["owner"],
+        },
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "PERMISSION_DENIED"
+    assert counts() == before
+
+
+def test_user_status_permission_denied(
+    override_settings, client_factory, db_session: Session, make_client
+) -> None:
+    override_settings(**BOOT)
+    owner = client_factory()
+    owner.post(
+        "/api/v1/auth/setup/bootstrap",
+        json=BOOTSTRAP_BODY,
+        headers={"X-Bootstrap-Token": "boot-token"},
+    )
+    owner_csrf = _login(owner, "owner@example.com", "BootstrapPassw0rd!")
+    staff = client_factory()
+    staff_id = _invite_and_accept(owner, owner_csrf, staff)
+    from app.core.tenant_context import TenantScope
+
+    ws = db_session.execute(select(Workspace)).scalar_one()
+    co = db_session.execute(select(Company)).scalar_one()
+    user = db_session.execute(select(User).where(User.email == "owner@example.com")).scalar_one()
+    read_only = TenantScope(
+        workspace_id=ws.id,
+        company_id=co.id,
+        branch_id=None,
+        user_id=user.id,
+        permissions=frozenset({"user.view"}),
+    )
+    client = make_client(read_only)
+    denied = client.post(
+        f"/api/v1/identity/users/{staff_id}/lock", json={"reason": "x"}
+    )
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "PERMISSION_DENIED"

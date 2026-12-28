@@ -257,3 +257,24 @@ def test_patch_null_required_fields_rejected(db_session: Session, make_client) -
         assert resp.status_code == 422, payload
     ok = client.patch(f"/api/v1/master/items/{item['id']}", json={"description": None})
     assert ok.status_code == 200
+
+def test_master_patch_cross_tenant_denied(db_session: Session, make_client) -> None:
+    scope, _, _ = _seed(db_session)
+    client = make_client(scope)
+    uom = client.post("/api/v1/master/uoms", json={"code": "X1", "name": "X"}).json()
+    other = TenantScope(
+        workspace_id=uuid.uuid4(),
+        company_id=uuid.uuid4(),
+        branch_id=None,
+        user_id=uuid.uuid4(),
+        permissions=ALL_MASTER,
+    )
+    other_client = make_client(other)
+    patch_resp = other_client.patch(
+        f"/api/v1/master/uoms/{uom['id']}", json={"name": "Y"}
+    )
+    assert patch_resp.status_code == 404
+    deact_resp = other_client.post(
+        f"/api/v1/master/uoms/{uom['id']}/deactivate", json={"reason": "x"}
+    )
+    assert deact_resp.status_code == 404

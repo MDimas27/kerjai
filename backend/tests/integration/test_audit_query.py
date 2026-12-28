@@ -187,3 +187,18 @@ def test_audit_export_writes_export_event(db_session: Session, make_client) -> N
     assert export_event.actor == scope_a.actor_label
     assert export_event.after is not None and export_event.after["count"] == 1
     assert export_event.request_id
+
+def test_security_events_requires_audit_view_permission(
+    db_session: Session, make_client
+) -> None:
+    scope_a, _ = _seed(db_session)
+    export_only = TenantScope(
+        workspace_id=scope_a.workspace_id,
+        company_id=scope_a.company_id,
+        branch_id=None,
+        user_id=scope_a.user_id,
+        permissions=frozenset({"audit.export"}),
+    )
+    resp = make_client(export_only).get("/api/v1/audit/security-events")
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "PERMISSION_DENIED"

@@ -92,7 +92,16 @@ def test_company_create_update_requires_scope_and_audits(
     assert body["status"] == "ACTIVE"
     assert body["workspace_id"] == str(ws_a.id)
 
-    upd = client.patch(
+    # F1: updates are scoped to the session's active company.
+    scope_new = TenantScope(
+        workspace_id=ws_a.id,
+        company_id=uuid.UUID(body["id"]),
+        branch_id=None,
+        user_id=scope_a.user_id,
+        permissions=ALL_PERMS,
+        actor_email=scope_a.actor_email,
+    )
+    upd = make_client(scope_new).patch(
         f"/api/v1/companies/{body['id']}", json={"display_name": "Example Baru"}
     )
     assert upd.status_code == 200
@@ -205,7 +214,8 @@ def test_branch_requires_company_in_scope(db_session: Session, make_client) -> N
     bad = client.post(
         "/api/v1/branches", json={"company_id": str(foreign_company), "name": "X"}
     )
-    assert bad.status_code == 404
+    assert bad.status_code == 403
+    assert bad.json()["error"]["code"] == "TENANT_SCOPE_VIOLATION"
 
 
 def test_service_layer_rejects_inactive_company_for_branch(db_session: Session) -> None:
@@ -227,7 +237,9 @@ def test_company_create_with_invalid_currency_schema() -> None:
             timezone="Asia/Jakarta",
         )
 
-def test_company_workspace_activate_cycle_and_null_patch(db_session: Session, make_client) -> None:
+def test_company_workspace_null_patch_and_deactivate_row_kept(
+    db_session: Session, make_client
+) -> None:
     scope_a, _, ws_a, _, co_a = _seed(db_session)
     client = make_client(scope_a)
     bad = client.patch(f"/api/v1/companies/{co_a.id}", json={"display_name": None})
@@ -236,13 +248,87 @@ def test_company_workspace_activate_cycle_and_null_patch(db_session: Session, ma
     assert ok.status_code == 200
     deact = client.post(f"/api/v1/companies/{co_a.id}/deactivate", json={"reason": "x"})
     assert deact.json()["status"] == "INACTIVE"
-    act = client.post(f"/api/v1/companies/{co_a.id}/activate", json={"reason": "y"})
-    assert act.status_code == 200 and act.json()["status"] == "ACTIVE"
-    wd = client.post("/api/v1/workspace/deactivate", json={"reason": "x"})
-    assert wd.json()["status"] == "INACTIVE"
-    wa = client.post("/api/v1/workspace/activate", json={"reason": "y"})
-    assert wa.status_code == 200 and wa.json()["status"] == "ACTIVE"
+    assert db_session.get(Company, co_a.id) is not None
+    # R0 deactivation is terminal for sessions: activate endpoints were replaced
+    # by operator reactivation (/auth/setup/reactivate, see test_auth_session).
+    activate = client.post(f"/api/v1/companies/{co_a.id}/activate", json={"reason": "y"})
+    assert activate.status_code in {404, 405}
     assert db_session.get(Workspace, ws_a.id) is not None
+
+
+def test_company_scope_isolation_within_workspace(
+    db_session: Session, make_client
+) -> None:
+    from app.modules.identity.models import MEMBERSHIP_ACTIVE, Membership, User
+
+    scope_a, _, ws_a, _, co_a = _seed(db_session)
+    co_b = Company(
+        workspace_id=ws_a.id,
+        legal_name="PT B",
+        display_name="B",
+        base_currency="IDR",
+        timezone="Asia/Jakarta",
+    )
+    db_session.add(co_b)
+    db_session.flush()
+    user_b = User(email="b@example.com", display_name="User B", status="ACTIVE")
+    db_session.add(user_b)
+    db_session.flush()
+    db_session.add(
+        Membership(
+            user_id=user_b.id,
+            workspace_id=ws_a.id,
+            company_id=co_b.id,
+            status=MEMBERSHIP_ACTIVE,
+        )
+    )
+    branch_b = Branch(workspace_id=ws_a.id, company_id=co_b.id, name="Branch B")
+    db_session.add(branch_b)
+    db_session.commit()
+
+    manage_scope = TenantScope(
+        workspace_id=scope_a.workspace_id,
+        company_id=scope_a.company_id,
+        branch_id=None,
+        user_id=scope_a.user_id,
+        permissions=scope_a.permissions
+        | {"user.view", "user.create", "user.update", "role.admin", "role.view"},
+        actor_email=scope_a.actor_email,
+    )
+    client = make_client(manage_scope)
+    assert [c["id"] for c in client.get("/api/v1/companies").json()] == [str(co_a.id)]
+    assert client.get(f"/api/v1/companies/{co_b.id}").status_code == 404
+    assert (
+        client.patch(f"/api/v1/companies/{co_b.id}", json={"display_name": "X"}).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/companies/{co_b.id}/deactivate", json={"reason": "x"}
+        ).status_code
+        == 404
+    )
+    # user from another company in same workspace is not manageable/visible
+    users = client.get("/api/v1/identity/users").json()
+    assert all(u["id"] != str(user_b.id) for u in users)
+    assert (
+        client.post(
+            f"/api/v1/identity/users/{user_b.id}/lock", json={"reason": "x"}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/identity/users/{user_b.id}/role-assignments",
+            json={"role_code": "sales"},
+        ).status_code
+        == 404
+    )
+    # branch from another company in same workspace cannot be updated
+    assert (
+        client.patch(f"/api/v1/branches/{branch_b.id}", json={"name": "X"}).status_code
+        == 404
+    )
 
 
 def test_branch_must_match_session_company_and_list_filtered(

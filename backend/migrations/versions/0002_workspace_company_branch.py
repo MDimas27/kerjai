@@ -1,4 +1,4 @@
-"""workspace, company, branch tables (FR-001; INV-25)
+﻿"""workspace, company, branch tables (FR-001; INV-25)
 
 Revision ID: 0002_workspace_company_branch
 Revises: 0001_audit_events
@@ -26,7 +26,7 @@ def upgrade() -> None:
     op.create_table(
         "company",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
-        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id"), nullable=False),
+        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("legal_name", sa.String(length=200), nullable=False),
         sa.Column("display_name", sa.String(length=200), nullable=False),
         sa.Column("base_currency", sa.String(length=3), nullable=False),
@@ -40,8 +40,8 @@ def upgrade() -> None:
     op.create_table(
         "branch",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
-        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id"), nullable=False),
-        sa.Column("company_id", sa.Uuid(), sa.ForeignKey("company.id"), nullable=False),
+        sa.Column("workspace_id", sa.Uuid(), sa.ForeignKey("workspace.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("company_id", sa.Uuid(), sa.ForeignKey("company.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("name", sa.String(length=200), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

@@ -59,15 +59,6 @@ def deactivate_workspace(
     return WorkspaceRead.model_validate(service.deactivate_workspace(db, scope, payload.reason))
 
 
-@router.post("/workspace/activate", response_model=WorkspaceRead)
-def activate_workspace(
-    payload: ReasonRequest,
-    db: DbSession,
-    scope: Annotated[TenantScope, Depends(_guard("workspace.admin"))],
-) -> WorkspaceRead:
-    return WorkspaceRead.model_validate(service.activate_workspace(db, scope, payload.reason))
-
-
 @router.get("/companies", response_model=list[CompanyRead])
 def list_companies(
     db: DbSession,
@@ -113,18 +104,6 @@ def deactivate_company(
 ) -> CompanyRead:
     return CompanyRead.model_validate(
         service.deactivate_company(db, scope, company_id, payload.reason)
-    )
-
-
-@router.post("/companies/{company_id}/activate", response_model=CompanyRead)
-def activate_company(
-    company_id: UUID,
-    payload: ReasonRequest,
-    db: DbSession,
-    scope: Annotated[TenantScope, Depends(_guard("company.admin"))],
-) -> CompanyRead:
-    return CompanyRead.model_validate(
-        service.activate_company(db, scope, company_id, payload.reason)
     )
 
 

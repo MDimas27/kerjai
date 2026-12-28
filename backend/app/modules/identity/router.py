@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.permissions import permission_guard
@@ -26,6 +28,8 @@ from app.modules.identity.schemas import (
     LoginResponse,
     MembershipRead,
     MeResponse,
+    ReactivateRequest,
+    ReactivateResponse,
     RoleAssignmentRead,
     RoleAssignmentRequest,
     RoleRead,
@@ -101,6 +105,30 @@ def bootstrap(
     )
 
 
+@auth_router.post("/setup/reactivate", response_model=ReactivateResponse)
+def reactivate_tenant(
+    payload: ReactivateRequest,
+    db: DbSession,
+    x_bootstrap_token: Annotated[str | None, Header(alias="X-Bootstrap-Token")] = None,
+) -> ReactivateResponse:
+    """Operator-only reactivation (F2) - deactivation blocks all user sessions."""
+
+    settings = get_settings()
+    if not settings.bootstrap_token or not secrets.compare_digest(
+        x_bootstrap_token or "", settings.bootstrap_token
+    ):
+        raise AppError("FORBIDDEN", "Operasi operator tidak tersedia.", 403)
+    from app.modules.workspace import service as workspace_service
+
+    ws, company = workspace_service.operator_reactivate(
+        db, payload.workspace_id, payload.company_id, payload.reason
+    )
+    return ReactivateResponse(
+        workspace_status=ws.status,
+        company_status=company.status if company is not None else None,
+    )
+
+
 @auth_router.post("/login", response_model=LoginResponse)
 def login(payload: LoginRequest, response: Response, db: DbSession) -> LoginResponse:
     result = service.login(db, payload)
@@ -165,20 +193,12 @@ def invite_user(
     db: DbSession,
     scope: Annotated[TenantScope, Depends(_guard("user.create"))],
 ) -> UserInviteResponse:
-    assigned_roles: list[str] = []
-    if payload.role_codes:
-        if "role.admin" not in scope.permissions:
-            raise AppError(
-                "PERMISSION_DENIED", "Anda tidak memiliki izin untuk aksi ini.", 403
-            )
-        for role_code in payload.role_codes:
-            if not rbac.role_exists(db, role_code):
-                raise AppError("NOT_FOUND", "Role tidak ditemukan.", 404)
+    if payload.role_codes and "role.admin" not in scope.permissions:
+        raise AppError(
+            "PERMISSION_DENIED", "Anda tidak memiliki izin untuk aksi ini.", 403
+        )
     user, raw_token, expires_at = service.invite_user(db, scope, payload)
-    if user is not None:
-        for role_code in payload.role_codes:
-            rbac.assign_role(db, scope, user.id, role_code)
-            assigned_roles.append(role_code)
+    assigned_roles = list(payload.role_codes) if user is not None else []
     return UserInviteResponse(
         user=UserRead.model_validate(user) if user is not None else None,
         invite_token=raw_token,
