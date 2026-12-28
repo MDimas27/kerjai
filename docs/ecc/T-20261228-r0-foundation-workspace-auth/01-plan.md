@@ -308,3 +308,31 @@ Reviewer menemukan 4 HIGH blocking + 1 MEDIUM blocking DoD (M-1). Semua ditangan
 7. Append-only audit di lapisan aplikasi/ORM; hardening grant/trigger DB belum ada.
 8. E2E cross-tenant deny tidak ditambahkan (dibuktikan test integrasi backend TS-01); e2e rate-limit ditambahkan.
 9. `frontend/AGENTS.md` dan `next-env.d.ts` adalah file generated Next.js yang ikut di-commit agar tree bersih.
+
+## 13. Review Round 2 — Fix Log (verdict BLOCK → perbaikan)
+
+| Finding | Status | Perbaikan | Bukti |
+|---|---|---|---|
+| **F1 (HIGH)** company scope tidak ditegakkan | FIXED | Filter `company_id == scope.company_id` diterapkan pada: `CompanyRepository.list/get` + `get_company` (cross-company → 404), `BranchRepository.get/list` + `update_branch`, `_get_user_in_scope` (identity service & rbac), `list_user_roles`/`assign_role`; test negatif company A vs B (company list/get/patch/deactivate, user list/lock/role-assign, branch patch) | `workspace/{repository,service}.py`; `identity/{service,rbac}.py`; `test_workspace.py::test_company_scope_isolation_within_workspace` |
+| **F2 (HIGH)** jalur reaktivasi mati | FIXED | Endpoint activate berbasis sesi dihapus. Reaktivasi resmi hanya via operator: `POST /api/v1/auth/setup/reactivate` dengan header `X-Bootstrap-Token` (tanpa sesi), menulis audit `reactivate` (source=bootstrap) + security event `TENANT_REACTIVATED`; test HTTP alur nyata (owner deactivate → sesi 401 → login 403 → operator 403 tanpa token → operator 200 → login 200) | `workspace/service.py::operator_reactivate`; `identity/router.py`; `test_auth_session.py::test_inactive_company_denies_login_and_revokes_session`; `test_workspace.py` (endpoint activate 404) |
+| **F3 (MEDIUM)** invite + role_codes tidak atomik | FIXED | `validate_roles_for_scope` (eksistensi + delegated-admin subset) dijalankan SEBELUM user dibuat; `assign_role(commit=False)` di dalam satu transaksi `invite_user` dengan rollback saat gagal; test admin mengundang `role_codes=["owner"]` → 403 dan jumlah User/Membership/InviteToken/AuditEvent tidak berubah | `identity/rbac.py`; `identity/service.py`; `identity/router.py`; `test_rbac.py::test_invite_with_role_codes_is_atomic_on_delegated_guard_failure` |
+| **F4 (MEDIUM)** event accept-invite tanpa scope | FIXED | `accept_invite` mengambil membership user aktif dan mengisi `workspace_id`/`company_id` pada audit `accept_invite` + security event `INVITE_ACCEPTED`; test event terlihat di `/audit/events?action=accept_invite` & `/audit/security-events?event_type=INVITE_ACCEPTED` | `identity/service.py`; `test_auth_session.py::test_accept_invite_events_are_workspace_scoped` |
+| **F5 (MEDIUM)** CI belum build/e2e | FIXED | CI frontend menjalankan `npm run build`; tambah job `e2e` (PostgreSQL 18.7 + Playwright chromium + `npm run e2e`); `playwright.config.ts` mendukung `KERJAI_E2E_PYTHON` & `KERJAI_E2E_DATABASE_URL` | `.github/workflows/ci.yml`; `frontend/playwright.config.ts` |
+| **F6 (MEDIUM)** test negatif per endpoint | FIXED | Tambah test: security-events tanpa `audit.view` → 403; user status tanpa `user.update` → 403; master PATCH/deactivate cross-tenant → 404; company-scope isolation; invite atomik; reaktivasi operator; accept-invite scoped; transisi state invalid; rate limit e2e | `test_audit_query.py`; `test_rbac.py`; `test_master_data.py`; `test_workspace.py`; `test_auth_session.py` |
+| **F7 (LOW)** envelope list / deviasi header | PARTIAL | List master + audit memakai envelope `{data,meta}`; list `companies/branches/users/roles` masih plain array → DEVIATION dicatat (butuh persetujuan PO); deviasi `Idempotency-Key` invite & `If-Match` tetap tercatat | `01-plan.md` §13 |
+| **F8 (LOW)** string UI hardcoded | FIXED | `<th>Status</th>/<th>Aksi</th>` → `common.status/actions`; `Pilih role` → `users.selectRole` | `frontend/lib/i18n.ts`; `MasterDataView.tsx`; `UsersView.tsx` |
+| **F9 (LOW)** rate limiter in-memory | RISK DICATAT | Limiter in-memory per proses, key email; tetap placeholder Q5. Dicatat sebagai risiko operasional; rencana storage bersama (DB/Redis via ADR) setelah Q5 diputuskan | catatan §13 |
+| **F10 (LOW)** drift `ondelete` | FIXED | `ondelete="RESTRICT"` disamakan pada migrasi `0002`, `0003`, `0004` (workspace/company/branch/identity/rbac) sesuai model | `migrations/versions/0002..0004` |
+| **F11 (LOW)** append-only audit DB-level | RISK DICATAT | Guard ORM tetap; hardening grant/trigger DB dicatat backlog terpisah (FR-100 AC-3; INV-27) | catatan §13 |
+
+### Verifikasi akhir Round 2 (lokal)
+
+- Backend: `pytest -q` → **68 passed**; `ruff check .` → OK; `mypy app` → OK; `alembic upgrade head → downgrade base → upgrade head` → OK; `pip-audit -r requirements.txt` → no known vulnerabilities.
+- Frontend: `npm run lint` OK; `npm run typecheck` OK; `npx vitest run` → **15 passed**; `npm run build` OK; `npx playwright test` → **3 passed**; `npm audit --audit-level=high` → 0 vulnerabilities.
+- OpenAPI snapshot: 49 path (activate endpoint sesi dihapus; setup/reactivate ditambah; skema invite/MFA diperbarui).
+
+### Tambahan DEVIATION tercatat
+
+10. List `GET /companies`, `/branches`, `/identity/users`, `/identity/roles` masih mengembalikan array polos (bukan envelope `{data,meta}` dokumen 05 §4); list master data & audit memakai envelope. Perlu persetujuan PO atau task konversi terpisah.
+11. Rate limiter login in-memory per proses (F9) — perlu storage bersama setelah Q5 diputuskan.
+12. Append-only audit di lapisan aplikasi/ORM; DB grant/trigger (F11) adalah item backlog terpisah.

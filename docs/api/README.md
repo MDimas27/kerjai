@@ -1,7 +1,7 @@
 # api — OpenAPI Snapshots & Conventions
 
 - Konvensi API: `docs/05-api-conventions.md` (base path `/api/v1`, error envelope, header wajib, idempotency).
-- Snapshot OpenAPI R0: **`docs/api/openapi-r0.json`** (50 path; FastAPI `app.openapi()` — sumber kebenaran kontrak runtime).
+- Snapshot OpenAPI R0: **`docs/api/openapi-r0.json`** (49 path; FastAPI `app.openapi()` — sumber kebenaran kontrak runtime).
 - Regenerasi snapshot:
 
 ```powershell
