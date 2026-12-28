@@ -29,26 +29,28 @@ export function DocumentsView() {
   const [message, setMessage] = useState<string | null>(null);
 
   const meQuery = useQuery({ queryKey: ["me"], queryFn: () => apiFetch<Me>("/auth/me") });
+  const perms = meQuery.data?.permissions ?? [];
+  const canView = can(perms, "document.view");
+  const canCreate = can(perms, "document.create");
+  const canExport = can(perms, "document.export");
+  const canAdmin = can(perms, "document.admin");
+
   const docsQuery = useQuery({
     queryKey: ["documents"],
     queryFn: () =>
       apiFetch<ListEnvelope<DocumentItem>>("/documents?page=1&page_size=100"),
+    enabled: meQuery.isSuccess && canView,
   });
   const detailQuery = useQuery({
     queryKey: ["document", selectedId],
     queryFn: () => apiFetch<DocumentItem>(`/documents/${selectedId}`),
-    enabled: selectedId !== null,
+    enabled: selectedId !== null && canView,
   });
   const versionsQuery = useQuery({
     queryKey: ["document-versions", selectedId],
     queryFn: () => apiFetch<DocumentVersion[]>(`/documents/${selectedId}/versions`),
-    enabled: selectedId !== null,
+    enabled: selectedId !== null && canView,
   });
-
-  const perms = meQuery.data?.permissions ?? [];
-  const canCreate = can(perms, "document.create");
-  const canExport = can(perms, "document.export");
-  const canAdmin = can(perms, "document.admin");
 
   const upload = useMutation({
     mutationFn: (payload: {
@@ -79,10 +81,10 @@ export function DocumentsView() {
   });
 
   const deactivate = useMutation({
-    mutationFn: (id: string) =>
-      apiFetch<DocumentItem>(`/documents/${id}/deactivate`, {
+    mutationFn: (payload: { id: string; reason: string }) =>
+      apiFetch<DocumentItem>(`/documents/${payload.id}/deactivate`, {
         method: "POST",
-        body: { reason: "dinonaktifkan dari UI" },
+        body: { reason: payload.reason },
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["documents"] });
@@ -96,6 +98,9 @@ export function DocumentsView() {
     upload.mutate({ name, description, classification, file });
   }
 
+  if (meQuery.isLoading) return <StateMessage text={t("common.loading")} />;
+  if (meQuery.isError) return <ErrorMessage text={t("common.error")} />;
+  if (!canView) return <StateMessage text={t("common.noPermission")} />;
   if (docsQuery.isLoading) return <StateMessage text={t("common.loading")} />;
   if (docsQuery.isError) return <ErrorMessage text={t("common.error")} />;
 
@@ -193,8 +198,9 @@ export function DocumentsView() {
                       <Button
                         variant="danger"
                         onClick={() => {
-                          if (window.confirm(t("documents.confirmDeactivate"))) {
-                            deactivate.mutate(doc.id);
+                          const reason = window.prompt(t("documents.deactivateReasonPrompt"));
+                          if (reason && reason.trim()) {
+                            deactivate.mutate({ id: doc.id, reason: reason.trim() });
                           }
                         }}
                       >

@@ -136,6 +136,7 @@ export const messages: Record<string, string> = {
   "documents.odNote":
     "Klasifikasi hanya metadata (OD-21); retensi/legal hold belum aktif (OD-20); pemindaian malware berupa seam.",
   "documents.confirmDeactivate": "Nonaktifkan dokumen ini? File tidak dihapus.",
+  "documents.deactivateReasonPrompt": "Alasan menonaktifkan dokumen?",
   "documents.uploaded": "Dokumen berhasil diunggah.",
 
   "security.uiHidingNotControl":

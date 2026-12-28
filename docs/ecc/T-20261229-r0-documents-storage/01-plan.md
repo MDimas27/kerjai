@@ -6,7 +6,7 @@
 | Tanggal | 29 Desember 2026 |
 | Brief | docs/ecc/T-20261229-r0-documents-storage/00-brief.md |
 | Stage | PLAN (Gate 1) |
-| Status | MENUNGGU PERSUTUJUAN |
+| Status | DISETUJUI — Gate 1 ACC (SETUJU) oleh user/PO, 29 Desember 2026; fix-cycle review round 1 selesai |
 
 ## 1. Ringkasan pendekatan
 
@@ -157,7 +157,7 @@ Aturan docs/06 §4: test negatif per endpoint (permission/cross-tenant/state inv
 - [x] Mapping TS-xx lengkap (§6; TS-01 gate)
 - [x] Rollback terdefinisi (§9)
 - [x] Tidak ada scope di luar brief (§2/§3 hanya brief §3 In scope)
-- [ ] **Persetujuan eksplisit user/PO atas plan ini (Gate 1) — MENUNGGU**
+- [x] **Persetujuan eksplisit user/PO atas plan ini (Gate 1) — DISETUJUI 29 Desember 2026 (verdict ACC "SETUJU", catatan OD-20/OD-21/Q10/malware/Q9/seam ACL)**
 
 ## 11. Execution Log (diisi saat /ecc-execute)
 
@@ -172,3 +172,32 @@ Aturan docs/06 §4: test negatif per endpoint (permission/cross-tenant/state inv
 | A-2 | DONE | `frontend/features/documents/DocumentsView.tsx`, `frontend/app/(workspace)/documents/page.tsx`, `frontend/lib/permissions.ts`, `frontend/tests/components/DocumentsView.test.tsx` | Vitest DocumentsView 2 test (owner perms tampil aksi; viewer hanya lihat); `npm run build` OK (route `/documents`) | Permission-aware (INV-26); classification/retention/malware dicantumkan sebagai seam (`OD-20`/`OD-21`/FR-090 AC-3); tanpa tombol hapus; upload pakai `Idempotency-Key` random per submit |
 | A-3 | DONE | `frontend/tests/e2e/r0-documents.spec.ts`, `frontend/tests/e2e/r0-foundation.spec.ts` (toleransi bootstrap 409 untuk berbagi DB e2e) | `npx playwright test` → **5 passed** (upload→detail/version→download→deactivate; role terbatas 403 + tanpa tombol upload; 3 e2e lama tetap lulus) | E2E memakai backend uvicorn + Next dev + universal bootstrap; start worker paralel karena dua file e2e |
 | A-4 | DONE | `docs/ux/mockups/README.md` | Baris `SCR-DOCLIB-01` berstatus `TANPA MOCKUP` | docs/08 §5.1 |
+
+## 12. Review Round 1 — Fix Log (verdict BLOCK → perbaikan)
+
+| Finding | Severity | Status | Perbaikan | Bukti |
+|---|---|---|---|---|
+| F#1 upload dibaca tanpa batas ke memori (INV-29/DoS); checksum tidak streaming | HIGH (blocking) | FIXED | Router membaca terbatas `file.file.read(max_upload_bytes + 1)` (pola sama dengan import CSV master data), jadi memori dibatasi `max+1`; service menolak > batas sebelum menyimpan file; deviasi streaming dicatat di §12 (adapter tetap mendukung stream). Test negatif upload > batas sudah ada (`test_upload_validation_inv29`) | `backend/app/modules/documents/router.py`; `test_documents.py` |
+| F#2 `upload_payload_hash` tidak mencakup description/classification | MEDIUM | FIXED | Hash payload memakai canonical JSON atas name+filename+mime+checksum+description+classification; replay dengan metadata berbeda → 409 `IDEMPOTENCY_CONFLICT`; test | `service.py`; `test_documents.py::test_upload_idempotency_covers_metadata_fields` |
+| F#3 file yatim saat DB gagal / race idempotency | MEDIUM | FIXED | Adapter `delete(key)`; pada exception/IntegrityError file dibersihkan; IntegrityError unique idempotency di-recheck → replay 200 atau 409 `IDEMPOTENCY_CONFLICT`; test cleanup DB gagal + race replay tanpa file yatim | `storage.py`; `service.py`; `test_documents.py` |
+| F#4 bukti persetujuan Gate 1 tidak terekam | MEDIUM | FIXED | Status plan → DISETUJUI (Gate 1 ACC 29 Des 2026) + checklist §10 dicentang dengan catatan keputusan | `01-plan.md` header & §10 |
+| F#5 PATCH dokumen INACTIVE / deactivate berulang tidak terdefinisi | MEDIUM | FIXED | PATCH metadata pada dokumen INACTIVE → 409 `STATE_TRANSITION_INVALID`; deactivate ulang → 409; test transisi invalid | `service.py`; `test_documents.py::test_invalid_state_transitions_on_inactive_document` |
+| F#6 `malware_scan_enabled` flag inert | LOW | FIXED | Jika flag `true` tanpa engine AV → 503 `MALWARE_SCAN_UNAVAILABLE` (fail-closed), tidak ada file tersimpan; test | `service.py`; `test_documents.py::test_malware_scan_flag_fails_closed` |
+| F#7 OpenAPI `Idempotency-Key` opsional padahal wajib | LOW | FIXED | Header dijadikan required di signature upload; snapshot OpenAPI regenerasi (`required: true` diverifikasi); test tanpa header tetap 422 | `router.py`; `docs/api/openapi-r0.json` |
+| F#8 MSW owner tidak punya `document.*` | LOW | FIXED | `ownerPermissions` mock ditambah document.view/create/update/admin/export; contract test assert permission dokumen | `frontend/lib/mocks/handlers.ts`; `mocks-contract.test.ts` |
+| F#9 `docs/api/README.md` tidak menyebut documents | LOW | FIXED | Daftar cakupan R0 ditambah modul documents (upload/list/detail/versions/download/update/deactivate) | `docs/api/README.md` |
+| F#10 migration test tidak exercise skema documents | LOW | FIXED | Migration smoke membuat storage root sementara, upload dokumen via API lalu download terhadap DB hasil `alembic upgrade head` (SQLite/PG via `KERJAI_TEST_DATABASE_URL`) | `tests/integration/test_migration_schema.py` |
+| F#11 MIME hanya header klien | LOW | FIXED (parsial) | Magic-byte check untuk application/pdf, image/png, image/jpeg (std lib, content mismatch → 422); format lain tetap mengandalkan allowlist header (risiko residual dicatat) | `service.py`; `test_documents.py` |
+| F#12 reason deactivate konstan dari UI | LOW | FIXED | UI meminta alasan via prompt dan mengirim body `{reason}`; e2e mengisi alasan; i18n key baru | `DocumentsView.tsx`; `i18n.ts`; `r0-documents.spec.ts` |
+| F#13 state permission saat tanpa `document.view` | LOW | FIXED | `meQuery` dicek dulu, list query di-enable hanya bila `document.view`; tampil `common.noPermission`; test komponen memastikan `/documents` tidak dipanggil | `DocumentsView.tsx`; `DocumentsView.test.tsx` |
+
+### Verifikasi akhir fix-cycle (lokal)
+
+- Backend: `pytest -o addopts="" -q` → **89 passed**; `ruff check .` OK; `mypy app` OK; OpenAPI snapshot 54 path (`Idempotency-Key` required=true).
+- Frontend: `npm run lint` OK; `npm run typecheck` OK; `npx vitest run` → **21 passed**; `npm run build` OK; `npx playwright test` → **5 passed**.
+
+### DEVIATION tercatat
+
+1. **Streaming vs bounded in-memory:** adapter `LocalDiskStorage.save(stream)` tetap menulis streaming ke disk, tetapi router membaca upload ke memori terbatas `max_upload_bytes + 1` (bukan streaming penuh seperti kalimat plan S-2) agar checksum/idempotency hash bisa dihitung sebelum menyimpan. Memori dibatasi oleh config (bukan unbounded). Streaming penuh dapat dipertimbangkan setelah nilai Q10 produksi ditetapkan.
+2. **Validasi tipe file:** magic-byte diterapkan untuk PDF/PNG/JPEG; format `text/plain`/`text/csv` mengandalkan allowlist header Content-Type (risiko residual dicatat; FR-090 AC-2).
+3. **Deactivate hanya via command & tanpa DELETE/purge** (OD-20 tetap OPEN); **classification metadata saja** (OD-21 tetap OPEN); **malware engine absen** (FR-090 AC-3 "bila tersedia" → 503 fail-closed bila flag diaktifkan).

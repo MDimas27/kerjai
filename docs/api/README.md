@@ -9,4 +9,4 @@ cd backend
 .\.venv\Scripts\python -c "import json; from app.main import create_app; open('../docs/api/openapi-r0.json','w',encoding='utf-8').write(json.dumps(create_app().openapi(), indent=2, ensure_ascii=False))"
 ```
 
-Cakupan R0: auth/session (`/auth/*`), workspace/company/branch, identity users/roles/permissions, master data + CSV import, audit query/export/security events. Modul transaksi R1 akan menambah snapshot per release.
+Cakupan R0: auth/session (`/auth/*`), workspace/company/branch, identity users/roles/permissions, master data + CSV import, audit query/export/security events, documents (`/documents`: upload, list, detail, versions, download, update, deactivate). Modul transaksi R1 akan menambah snapshot per release.

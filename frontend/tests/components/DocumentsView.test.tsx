@@ -108,4 +108,25 @@ describe("DocumentsView (SCR-DOCLIB-01)", () => {
     expect(screen.queryByRole("button", { name: "Nonaktifkan" })).not.toBeInTheDocument();
     expect(screen.getByText("Anda tidak memiliki izin untuk aksi ini.")).toBeInTheDocument();
   });
+
+  it("shows permission state without document.view (F#13)", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/auth/me")) {
+        return Promise.resolve(
+          jsonResponse(me(["master_data.view"])),
+        );
+      }
+      return Promise.resolve(jsonResponse({ data: [], meta: { total: 0 } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderView();
+    expect(
+      await screen.findByText("Anda tidak memiliki izin melihat halaman ini."),
+    ).toBeInTheDocument();
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/auth/me");
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes("/documents")),
+    ).toBe(false);
+  });
 });

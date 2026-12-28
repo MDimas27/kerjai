@@ -45,6 +45,11 @@ const ownerPermissions = [
   "master_data.export",
   "audit.view",
   "audit.export",
+  "document.view",
+  "document.create",
+  "document.update",
+  "document.admin",
+  "document.export",
 ];
 
 const demoRoles = [

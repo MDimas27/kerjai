@@ -52,7 +52,7 @@ test("documents storage: upload, detail/version, download, deactivate", async ({
   ]);
   expect(download.suggestedFilename()).toBeTruthy();
 
-  page.once("dialog", (dialog) => dialog.accept());
+  page.once("dialog", (dialog) => dialog.accept("tidak dipakai lagi"));
   await row.getByRole("button", { name: "Nonaktifkan" }).click();
   await expect(row).toContainText("INACTIVE");
 });
