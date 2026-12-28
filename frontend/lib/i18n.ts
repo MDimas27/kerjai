@@ -20,6 +20,7 @@ export const messages: Record<string, string> = {
   "login.error": "Email atau password salah.",
   "login.networkError": "Tidak dapat terhubung ke server.",
 
+  "common.edit": "Edit",
   "common.loading": "Memuat...",
   "common.empty": "Belum ada data.",
   "common.error": "Terjadi kesalahan.",
@@ -56,6 +57,8 @@ export const messages: Record<string, string> = {
   "users.assignRole": "Tetapkan role",
   "users.inviteLink": "Tautan undangan (tampilkan sekali ke pengguna):",
   "users.inviteNote": "R0 mengirim undangan lewat tautan yang ditampilkan admin (tanpa email).",
+  "users.confirmLock": "Kunci pengguna ini?",
+  "users.roleAssigned": "Tetapkan role tersimpan",
 
   "roles.title": "Role & Izin",
   "roles.taxonomyNote": "Daftar role mengikuti FR-002 AC-2; pemetaan Company Admin/IT Admin menunggu keputusan PO (Q9).",
@@ -81,6 +84,13 @@ export const messages: Record<string, string> = {
   "master.importCommit": "Konfirmasi Import",
   "master.importErrors": "Error per baris",
   "master.importDuplicates": "Kandidat duplikat",
+  "master.fileLabel": "File CSV",
+  "master.selectUom": "Pilih UOM",
+  "master.rowLabel": "Baris",
+  "master.previewTotal": "Total",
+  "master.previewValid": "Valid",
+  "master.previewError": "Error",
+  "master.rowCreated": "baris dibuat",
   "master.costingNote": "Field costing belum di aktifkan (menunggu OD-02).",
   "master.taxNote": "Kode pajak hanya referensi data; perhitungan pajak menunggu OD-03.",
 

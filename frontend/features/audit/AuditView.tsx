@@ -1,5 +1,6 @@
 "use client";
 
+// SCR-AUD-01: FR-100 AC-4/5; US-070/US-071; INV-27 masking.
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiFetch } from "@/lib/api-client";

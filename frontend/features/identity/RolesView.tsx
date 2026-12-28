@@ -1,5 +1,6 @@
 "use client";
 
+// SCR-ROLE-01: FR-002 AC-2/3; INV-26; Q9 role taxonomy skeleton.
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { t } from "@/lib/i18n";

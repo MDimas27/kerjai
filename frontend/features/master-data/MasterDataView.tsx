@@ -1,5 +1,7 @@
 "use client";
 
+// SCR-ITEM/CUST/SUPP/WHS/MSET master data UI: FR-004 AC-1/2/4/5; INV-06/07;
+// OD-02 costing & OD-03 tax are intentionally absent.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { apiFetch } from "@/lib/api-client";
@@ -172,7 +174,7 @@ export function MasterDataView() {
                   onChange={(e) => setBaseUomId(e.target.value)}
                   required
                 >
-                  <option value="">Pilih UOM</option>
+                  <option value="">{t("master.selectUom")}</option>
                   {uomsQuery.data?.data
                     .filter((u) => u.status === "ACTIVE")
                     .map((u) => (
@@ -242,7 +244,12 @@ export function MasterDataView() {
         {canCreate ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <input type="file" accept=".csv" onChange={handleFile} aria-label="File CSV" />
+              <input
+                type="file"
+                accept=".csv"
+                onChange={handleFile}
+                aria-label={t("master.fileLabel")}
+              />
               <Button
                 disabled={!importFile || previewMutation.isPending}
                 onClick={() => importFile && previewMutation.mutate(importFile)}
@@ -254,8 +261,9 @@ export function MasterDataView() {
             {preview ? (
               <div className="mt-3 space-y-2 text-sm">
                 <p>
-                  Total: {preview.total_rows} · Valid: {preview.valid_rows} · Error:{" "}
-                  {preview.error_rows}
+                  {t("master.previewTotal")}: {preview.total_rows} ·{" "}
+                  {t("master.previewValid")}: {preview.valid_rows} ·{" "}
+                  {t("master.previewError")}: {preview.error_rows}
                 </p>
                 {preview.errors.length > 0 ? (
                   <div>
@@ -263,7 +271,7 @@ export function MasterDataView() {
                     <ul className="list-disc pl-5">
                       {preview.errors.map((err, idx) => (
                         <li key={idx}>
-                          Baris {err.row}: {err.field ?? "-"} - {err.issue}
+                          {t("master.rowLabel")} {err.row}: {err.field ?? "-"} - {err.issue}
                         </li>
                       ))}
                     </ul>
@@ -275,7 +283,7 @@ export function MasterDataView() {
                     <ul className="list-disc pl-5">
                       {preview.duplicate_candidates.map((dup, idx) => (
                         <li key={idx}>
-                          Baris {dup.row}: {dup.value as string} - {dup.issue}
+                          {t("master.rowLabel")} {dup.row}: {dup.value as string} - {dup.issue}
                         </li>
                       ))}
                     </ul>
@@ -295,7 +303,7 @@ export function MasterDataView() {
                 {commitMutation.isError ? <ErrorMessage text={t("common.error")} /> : null}
                 {commitResult ? (
                   <p className="text-green-700">
-                    {commitResult.status}: {commitResult.created} baris dibuat
+                    {commitResult.status}: {commitResult.created} {t("master.rowCreated")}
                   </p>
                 ) : null}
               </div>

@@ -100,3 +100,15 @@ test("exception: invalid login shows Indonesian error and auditor sees limited n
   await page.goto("/settings/users");
   await expect(page.locator('p[role="alert"]')).toContainText("Terjadi kesalahan");
 });
+
+test("exception: repeated failed logins are rate limited", async ({ page }) => {
+  await page.goto("/login");
+  for (let i = 0; i < 5; i += 1) {
+    await page.getByLabel("Email").fill("ratelimit@example.com");
+    await page.getByLabel("Password").fill("WrongPassword123!");
+    await page.getByRole("button", { name: "Masuk" }).click();
+    await expect(page.locator('p[role="alert"]')).toContainText("Email atau password salah.");
+  }
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page.locator('p[role="alert"]')).toContainText("Terlalu banyak percobaan login");
+});

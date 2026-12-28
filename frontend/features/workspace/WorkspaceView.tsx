@@ -1,6 +1,8 @@
 "use client";
 
+// SCR-WS-01/02: FR-001 AC-1/2/5; INV-25; OD-04 single company; OD-20 deactivate-only.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { t } from "@/lib/i18n";
@@ -13,6 +15,7 @@ import { Input } from "@/components/ui/Input";
 
 export function WorkspaceView() {
   const qc = useQueryClient();
+  const router = useRouter();
   const meQuery = useQuery({ queryKey: ["me"], queryFn: () => apiFetch<Me>("/auth/me") });
   const workspaceQuery = useQuery({
     queryKey: ["workspace"],
@@ -62,6 +65,17 @@ export function WorkspaceView() {
       }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["companies"] }),
   });
+  const deactivateWorkspace = useMutation({
+    mutationFn: () =>
+      apiFetch<Workspace>("/workspace/deactivate", {
+        method: "POST",
+        body: { reason: "dinonaktifkan dari UI" },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["workspace"] });
+      router.push("/login");
+    },
+  });
 
   if (workspaceQuery.isLoading || companiesQuery.isLoading) {
     return <StateMessage text={t("common.loading")} />;
@@ -85,9 +99,23 @@ export function WorkspaceView() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{t("workspace.title")}</h1>
-        <p className="text-sm text-slate-600">{t("nav.singleCompanyNote")}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">{t("workspace.title")}</h1>
+          <p className="text-sm text-slate-600">{t("nav.singleCompanyNote")}</p>
+        </div>
+        {can(perms, "workspace.admin") && workspaceQuery.data?.status === "ACTIVE" ? (
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (window.confirm(t("common.confirmDeactivate"))) {
+                deactivateWorkspace.mutate();
+              }
+            }}
+          >
+            {t("workspace.deactivateWorkspace")}
+          </Button>
+        ) : null}
       </div>
 
       <Card title={t("workspace.companyList")}>
@@ -106,7 +134,7 @@ export function WorkspaceView() {
                   <Badge>{company.status}</Badge>
                   {canUpdate ? (
                     <Button variant="secondary" onClick={() => startEdit(company)}>
-                      {t("common.save")}
+                      {t("common.edit")}
                     </Button>
                   ) : null}
                   {can(perms, "company.admin") ? (

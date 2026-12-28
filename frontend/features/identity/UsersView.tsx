@@ -12,11 +12,15 @@ import { Card, ErrorMessage, StateMessage } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 
 type InviteResponse = {
-  user: User;
+  // null for neutral response when email already exists (M-6, INV-25)
+  user: User | null;
   invite_token: string;
   invite_url: string;
   expires_at: string;
+  roles: string[];
 };
+
+// SCR-USR-01: FR-002 AC-1..4; INV-26; Q6 (invite link without email).
 
 export function UsersView() {
   const qc = useQueryClient();
@@ -67,7 +71,7 @@ export function UsersView() {
         method: "POST",
         body: { role_code: payload.roleCode },
       }),
-    onSuccess: () => setNote(t("users.assignRole") + " tersimpan"),
+    onSuccess: () => setNote(t("users.roleAssigned")),
   });
 
   function handleInvite(event: FormEvent) {
@@ -156,7 +160,7 @@ export function UsersView() {
                       <Button
                         variant="danger"
                         onClick={() => {
-                          if (window.confirm("Kunci pengguna ini?")) {
+                          if (window.confirm(t("users.confirmLock"))) {
                             statusChange.mutate({ id: user.id, action: "lock" });
                           }
                         }}

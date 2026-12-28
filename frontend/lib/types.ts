@@ -23,6 +23,8 @@ export type Me = {
   company_display_name: string | null;
   permissions: string[];
   csrf_token: string;
+  mfa_required?: boolean;
+  mfa_enforced?: boolean;
 };
 
 export type LoginResponse = {

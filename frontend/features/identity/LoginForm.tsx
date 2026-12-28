@@ -1,5 +1,6 @@
 "use client";
 
+// SCR-SHELL-02 login form: FR-003; INV-25/26; Sitemap §10.3 states.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ApiError, apiFetch } from "@/lib/api-client";

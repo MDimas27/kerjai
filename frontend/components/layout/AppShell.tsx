@@ -1,5 +1,6 @@
 "use client";
 
+// SCR-SHELL-01: permission-aware shell navigation (FR-002; INV-26; Sitemap §3).
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
